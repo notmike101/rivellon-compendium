@@ -298,10 +298,16 @@ button:disabled{cursor:default}
   text-underline-offset: .2em;
 }
 #back-to-index::before { content: "‹ "; }
-.item-contents .search-box {
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 7px;
+.item-header-search {
+  flex: 0 1 350px;
+  min-width: 175px;
+  margin-left: auto;
+  background: #f1dfb9;
+  color: #4e3425;
+}
+@media (max-width: 1000px) {
+  .binding:has(.item-header-search:not([hidden])) { flex-wrap: wrap; }
+  .item-header-search { flex: 1 0 100%; order: 1; margin: 0; }
 }
 #item-sections { display: grid; gap: 1px; }
 #item-sections button {

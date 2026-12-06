@@ -64,6 +64,8 @@ with sync_playwright() as pw:
     expect(page.get_by_role("heading",name="The Rivellon Compendium",exact=True)).to_be_visible()
     expect(page).to_have_title("The Rivellon Compendium · Divinity: Original Sin II")
     search = page.locator("#search")
+    header_search = page.locator(".binding #item-search")
+    expect(header_search).to_be_hidden()
     entries = page.locator("#entries article")
     status = page.locator("#status")
     expected_names = set(items) | {x["name"] for x in de_items.values()}
@@ -290,9 +292,14 @@ with sync_playwright() as pw:
     haste = open_item("Haste Scroll")
     assert haste.locator(".dossier-records .method:not(.acquisition):visible").count() > 0
     assert haste.locator(".acquisition").count()==1
-    page.locator("#item-search").focus()
+    expect(header_search).to_be_visible()
+    header_bounds = header_search.bounding_box()
+    page.locator("#item-page-scroll").evaluate("element => element.scrollTop = element.scrollHeight")
+    assert header_search.bounding_box() == header_bounds
+    header_search.focus()
     page.keyboard.type("Toy")
     expect(search).to_be_focused()
+    expect(header_search).to_be_hidden()
     expect(search).to_have_value("Toy")
     expect(page.locator("#chapter")).to_have_text("All items")
     expect(entries.get_by_role("link",name="Toy Crossbow",exact=True)).to_be_visible()

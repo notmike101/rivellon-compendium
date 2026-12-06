@@ -39,6 +39,7 @@ function renderRoute(restore = false) {
     closeInspector();
     itemView.hidden = !name;
     el('item-contents').hidden = !name;
+    el('item-header-search').hidden = !name;
     el('index-page').hidden = Boolean(name);
     el('index-contents').hidden = Boolean(name);
     document.querySelector('.skip').href = name ? '#item-page-title' : '#search';
