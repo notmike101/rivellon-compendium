@@ -8,13 +8,15 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "vitest run --project unit"
+    "test": "vitest run --project unit",
+    "test:e2e": "vitest run --project browser"
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",
     "@notmike101/eslint-config-js": "^4.1.0",
     "@notmike101/eslint-config-jsdoc": "^1.0.1",
     "@stylistic/eslint-plugin": "5.10.0",
+    "@vitest/browser-playwright": "4.1.12",
     "eslint": "9.39.5",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-jsdoc": "62.9.0",
