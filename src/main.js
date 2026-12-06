@@ -96,8 +96,12 @@ function render() {
 
     const visible = [];
     const matches = new Set();
+    const order = el('sort').value;
+    const ordered = terms.length && order === 'relevance'
+        ? found.toSorted((a, b) => a.nameRank - b.nameRank)
+        : found;
 
-    for (const { group, recipes } of found) {
+    for (const { group, recipes } of ordered) {
         if (!chooseChapter(group)) {
             continue;
         }
@@ -124,7 +128,7 @@ function render() {
 
     chapterButtons(found.map(({ group }) => group));
 
-    if (el('sort').value === 'desc') {
+    if (order === 'desc') {
         visible.reverse();
     }
 

@@ -1,4 +1,4 @@
-import { catalog, records } from '../data.js';
+import { catalog, records, searchText } from '../data.js';
 import { collator } from '../dom.js';
 import { disabledAddons } from '../filters.js';
 import { indexAcquisition, tableRoutes } from './sources.js';
@@ -116,6 +116,7 @@ function addCatalog(groups, items, routes, acquisition, region) {
 
     for (const group of groups.values()) {
         group.items ||= [];
+        group.nameText = searchText(group.name).trim();
         const methodCategories = group.recipes.flatMap((r) => r.results.length
             ? r.results.filter((i) => i.name === group.name).map((i) => resultItem(r, i)?.category || fallbackCategory(r))
             : [fallbackCategory(r)]);

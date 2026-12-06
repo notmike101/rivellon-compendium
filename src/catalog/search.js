@@ -164,15 +164,32 @@ function closeSpelling(term) {
  * @returns {object[]} Matched groups and the recipes that satisfy their query.
  */
 function matchingGroups(groups, terms, spellings = []) {
-    const matchers = terms.map((term, i) => (str) => str.includes(term) || Boolean(spellings[i]?.test(str)));
+    // Match short terms as whole words in source and recipe text so "toy" does not match "Toyseller".
+    const matchers = terms.map((term, i) => {
+        const word = /^[a-z]{1,3}$/.test(term) ? new RegExp(`\\b${term}\\b`) : null;
+
+        return (str) => (word ? word.test(str) : str.includes(term)) || Boolean(spellings[i]?.test(str));
+    });
+    const phrase = terms.join(' ');
     const matches = [];
 
     for (const group of groups) {
-        const missing = matchers.filter((has) => !has(group.itemText) && !group.routeTexts.some(has));
+        const nameMatches = terms.map((term, i) => group.nameText.includes(term) || Boolean(spellings[i]?.test(group.nameText)));
+        const missing = matchers.filter((has, i) => !nameMatches[i] && !has(group.itemText) && !group.routeTexts.some(has));
         const recipes = missing.length ? group.recipes.filter((r) => missing.every((has) => has(searchIndex.get(r)))) : group.recipes;
 
         if (!missing.length || recipes.length) {
-            matches.push({ group, recipes });
+            let nameRank = 3;
+
+            if (group.nameText === phrase) {
+                nameRank = 0;
+            } else if (group.nameText.startsWith(phrase)) {
+                nameRank = 1;
+            } else if (nameMatches.every(Boolean)) {
+                nameRank = 2;
+            }
+
+            matches.push({ group, recipes, nameRank });
         }
     }
 

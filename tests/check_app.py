@@ -70,6 +70,15 @@ with sync_playwright() as pw:
     expect(status).to_have_text(f"{len(expected_names):,} entries · {len(de):,} recipes")
     assert entries.count()==len(expected_names)
     assert page.get_by_role("heading",name="Acid Infusion Skillbook",exact=True).count()==1
+    search.fill("Toy")
+    expect(entries.first.locator("h3")).to_have_text("Toy Barrel")
+    expect(entries.get_by_role("heading", name="Toy Crossbow", exact=True)).to_have_count(1)
+    expect(entries.get_by_role("heading", name="Acid Spores Skillbook", exact=True)).to_have_count(0)
+    search.fill("First Aid")
+    expect(entries.first.locator("h3")).to_have_text("First Aid Skillbook")
+    search.fill("Toyseller Sanders")
+    expect(entries.get_by_role("heading", name="Acid Spores Skillbook", exact=True)).to_have_count(1)
+    search.fill("")
     page.locator("#crafting").select_option("yes")
     crafted_names = {i["name"] for r in de for i in r["results"]}
     assert entries.count() == len(crafted_names)
