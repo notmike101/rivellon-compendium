@@ -218,7 +218,7 @@ def build(root):
         tables_by_item = loot_sources(virtual, {}, lookup)
         table_owners[edition] = owners
         catalogs[edition] = build_catalog(rows[first_row:], files, lookup, sprites, [placed, scripted, tables_by_item], MODULES)
-        item_data[edition] = item_details(rows[first_row:], files, lookup, sprites, catalogs[edition])
+        item_data[edition] = item_details(rows[first_row:], files, lookup, sprites, catalogs[edition], virtual)
         print(edition, len(catalogs[edition]), "item variants")
     assert all(r['name'] and r['ingredients'] for r in rows)
     source_values = {None: 0}

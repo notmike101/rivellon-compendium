@@ -47,6 +47,23 @@ assert de_items["TOOL_Dye_Black"]["category"] == "Materials"
 assert de_items["FUR_BoilingPot_A"]["category"] == "Tools & Containers"
 assert de_items["SCROLL_Haste"]["category"] == "Scrolls"
 assert de_items["SKILLBOOK_Ranger_FirstAid"]["category"] == "Skillbooks"
+assert de_items["CON_GYH_Empty_Bucket"]["name"] == "Clay-Filled Bucket"
+assert de_items["CON_GYH_Empty_Bucket"]["sprite"] == icon_maps["Definitive Edition"]["herb_pot"]
+assert de_items["WPN_FTJ_UNIQUE_AncientEmpireSword"]["sprite"] == icon_maps["Definitive Edition"]["item_wpn_lizards_sword_1h_b_var"]
+assert all("_" not in i["name"] for r in records for i in r["ingredients"])
+for edition in catalog:
+    assert "0560542d-03f4-4267-b46f-36423862422d" not in catalog[edition]
+    assert catalog[edition]["LTS_Campfire_A"]["sprite"] == icon_maps[edition]["portrait_lts_campfire_a"]
+    mixes = [r for r in records if r["edition"] == edition and r.get("scriptedEffect")]
+    assert len([r for r in mixes if r["scope"] == "Base game"]) == 7
+    for recipe in mixes:
+        mix_id = recipe["ingredients"][0]["id"]
+        lines = recipe["scriptedEffect"]["lines"]
+        assert metadata[edition][mix_id]["groups"]["Dreamer Pipe effects"] == lines
+        assert lines[-1] == ("Duration: 600 seconds" if mix_id.endswith("_Potent") else "Duration: 300 seconds")
+    assert metadata[edition]["QUEST_Herbmix_Ferocity"]["groups"]["Dreamer Pipe effects"][:2] == [
+        "+2 starting AP", "+2 AP recovery per turn"
+    ]
 items = defaultdict(list)
 for recipe in de:
     for name in {i["name"] for i in recipe["results"]} or {recipe["name"]}:
@@ -220,6 +237,13 @@ with sync_playwright() as pw:
             expect(properties).to_contain_text(phrase)
         return_to_index()
     assert metadata["Classic"]["SKILLBOOK_Necromancy_GraspOfTheStarved"]["skills"][0]["effects"]
+    search.fill("Potent Ferocity Herbmix")
+    herbmix = open_item("Potent Ferocity Herbmix")
+    expect(herbmix.locator(".item-properties")).to_contain_text("+2 starting AP")
+    effect = herbmix.locator(".recipe").filter(has_text="Applies Ferocity to the character using the Dreamer Pipe.")
+    expect(effect).to_contain_text("+2 AP recovery per turn")
+    expect(effect).to_contain_text("Duration: 600 seconds")
+    return_to_index()
     search.fill("boneduts")
     expect(status).to_contain_text("Close spelling matches")
     expect(entries.get_by_role("heading",name="Bonedust",exact=True)).to_have_count(1)

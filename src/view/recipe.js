@@ -252,7 +252,15 @@ function methodDetails(r, options) {
         result.append(node('p', effectDescription(effect)));
     }
 
-    if (!options.length && !effect) {
+    if (r.scriptedEffect) {
+        const { name, lines } = r.scriptedEffect;
+        const effects = node('ul', null, 'method-list');
+
+        effects.append(...lines.map((line) => node('li', line)));
+        result.append(node('p', `Applies ${name} to the character using the Dreamer Pipe.`), effects);
+    }
+
+    if (!options.length && !effect && !r.scriptedEffect) {
         const changes = [...new Set(r.ingredients.filter((i) => ['Enhanced', 'Leveled up', 'Poisoned'].includes(i.action))
             .map((i) => `${i.name} · ${ingredientUse[i.action]}`))];
 
@@ -278,6 +286,10 @@ function methodDetails(r, options) {
 
     if (effect) {
         source.append(node('p', effect));
+    }
+
+    if (r.scriptedEffect) {
+        source.append(node('p', `Script · ${r.scriptedEffect.source}`));
     }
 
     if (options.length && r.name !== r.results[0].name) {

@@ -75,6 +75,7 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
     entries = read_stats(files)
     categories = {i["id"]: r["category"] for r in rows for i in r["results"]}
     materials = {i["id"] for row in rows for i in row["ingredients"] if i["action"] in ("Consumed", "Transformed")}
+    status_stats = {fields.get("StatsId") for kind, fields, _ in entries.values() if kind.startswith("Status")}
     records = {}
     templates = lookup.templates
 
@@ -112,7 +113,7 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
     pickup_stats = set()
     for guid, template in templates.items():
         module = template["Module"]
-        if not campaign_module(module) or not pickup(template):
+        if not campaign_module(module) or not pickup(template) or template.get("Name", "").startswith("Helper_Stub_"):
             continue
         stat = template.get("Stats")
         if stat:
@@ -128,11 +129,16 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
 
     for key, (kind, _, _) in entries.items():
         module = lookup.stats_modules.get(key, "")
+        if key == "QUEST_Item":
+            # Named templates carry their own entries; the shared stock record is a placeholder.
+            continue
         if kind not in ITEM_TYPES or not campaign_module(module) or key.startswith("_"):
             continue
         f = inherited(key, entries)
-        status_only = kind == "Potion" and (key.casefold().startswith("stats_") or bool(f.get("StatusIcon")))
-        if status_only and key not in pickup_stats and key not in categories and not f.get("RootTemplate"):
+        status_only = kind == "Potion" and (key in status_stats or bool(f.get("StatusIcon"))
+            or key.casefold().startswith(("stats_", "skillboost_", "arena_initiative_")))
+        if ((status_only or key == "Potion") and key not in pickup_stats
+                and key not in categories and not f.get("RootTemplate")):
             continue
         if key in pickup_stats or (lookup(key) != key and (kind in ("Weapon", "Armor", "Shield", "Potion")
                                                             or f.get("InventoryTab") in ("Equipment", "Consumable", "Magical"))):

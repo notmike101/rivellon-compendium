@@ -31,7 +31,8 @@ def extract(install, assets):
     maps = {}
     sheets = {"Icons_DOS2_Items", "Items_Icons", "Icons_DOS2_Books", "Icons_DOS2_Runes",
               "Items_Books", "Icons_DOS2_LarianMods", "Ability_Skill_Status_Icons",
-              "Portraits_DOS2_Animals_Exceptions_Icons", "Generated_3da57b9d-8b41-46c7-a33c-afb31eea38a3_Icons"}
+              "Portraits_DOS2_Animals_Exceptions_Icons", "Portraits_Animals_Exceptions_Icons",
+              "Portraits_DOS2_Enemies_Icons", "Generated_3da57b9d-8b41-46c7-a33c-afb31eea38a3_Icons"}
     for edition, folder, prefix in [("Definitive Edition", data, ""), ("Classic", install/"Data", "classic-")]:
         files = {m: p for p in sorted(archives(folder), key=lambda p: p.priority) for m in p.entries}
         icons = maps[edition] = {}

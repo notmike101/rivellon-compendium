@@ -191,9 +191,53 @@ def describe_skill(f, entries, strings, sprites, kind, item):
     return info
 
 
-def item_details(rows, files, lookup, sprites, catalog):
+def herbmix_effects(virtual, lookup, entries, strings):
+    """Join the Dreamer Pipe's story rules to the statuses and bonus stats they apply."""
+    suffix = "/Story/RawFiles/Goals/RC_DW_DreamerHole.txt"
+    member = next((key for key in virtual if key.startswith("Mods/DivinityOrigins_") and key.endswith(suffix)), None)
+    if not member:
+        return {}
+    archive = virtual[member]
+    script = archive.read(member).decode("utf-8-sig")
+    duration = re.search(r"RealProduct\(([\d.]+),_PotentModifier,_Duration\)", script)
+    multipliers = dict(re.findall(
+        r"DB_RC_DW_Herbmix(_Potent)?\((?:_,)?_HerbmixTemplate,_Effect\)\s+THEN\s+"
+        r"PROC_Herbmix_Effect\(_Character,_Effect,([\d.]+)\);", script))
+    effects = {}
+    for match in re.finditer(
+            r'^DB_RC_DW_Herbmix(_Potent)?\((?:"[^"]+",)?"[^"]+_([\da-f-]{36})","(HERBMIX_[A-Z]+)"\);',
+            script, re.M):
+        potent, template, status_id = match.groups()
+        item = lookup.templates.get(template, {}).get("Stats")
+        multiplier = multipliers.get(potent or "")
+        status = inherited(status_id, entries)
+        if not (item and duration and multiplier and status.get("StatsId")):
+            continue
+        fields = inherited(status["StatsId"], entries)
+        lines = bonuses(fields, consumable=True)
+        for field, caption in (("APStart", "starting AP"), ("APRecovery", "AP recovery per turn")):
+            if positive(fields.get(field)):
+                lines.append(f"{signed(fields[field])} {caption}")
+        seconds = float(duration.group(1)) * float(multiplier)
+        lines.append(f"Duration: {seconds:g} seconds")
+        effects[item] = {
+            "name": clean(strings.get(status.get("DisplayName")) or status.get("DisplayNameRef", "")),
+            "lines": lines,
+            "source": f"{archive.path.name} / {member} · {status_id}",
+        }
+    return effects
+
+
+def item_details(rows, files, lookup, sprites, catalog, virtual):
     entries = read_stats(files)
     strings = skill_strings(files, lookup.english)
+    pipe_effects = herbmix_effects(virtual, lookup, entries, strings)
+    for recipe in rows:
+        ingredient_ids = {ingredient["id"] for ingredient in recipe["ingredients"]}
+        if "QUEST_DreamerPipe" in ingredient_ids:
+            for ingredient in recipe["ingredients"]:
+                if effect := pipe_effects.get(ingredient["id"]):
+                    recipe["scriptedEffect"] = effect
     output_types = {key: record["category"] for key,record in catalog.items()}
     items = {}
     for key, category in output_types.items():
@@ -241,6 +285,8 @@ def item_details(rows, files, lookup, sprites, catalog):
         stats.extend(status_lines(f.get("ExtraProperties", ""), entries, strings))
         if stats:
             groups["Bonuses & effects"] = stats
+        if effect := pipe_effects.get(stat):
+            groups["Dreamer Pipe effects"] = effect["lines"]
 
         requirements = []
         for req in f.get("Requirements","").split(";"):

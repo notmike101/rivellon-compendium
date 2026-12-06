@@ -177,7 +177,7 @@ def resolver(dataDir):
                    for el in ET.fromstring(pak.read(member)) if "contentuid" in el.attrib}
 
     templates, stats, previews, translated, stats_modules = {}, {}, {}, {}, {}
-    groups, group_names, group_text = {}, {}, {}
+    groups, group_names, group_text, group_icons = {}, {}, {}, {}
     # Shared and campaign records take precedence over optional modes with colliding IDs.
     def module_order(path):
         return (path.startswith(("public/shared/", "public/divinityorigins_")),
@@ -206,6 +206,8 @@ def resolver(dataDir):
                     root = re.search(r'(?m)^add rootgroup "([^"]+)"', block)
                     name = re.search(r'(?m)^add namegroup "([^"]+)"', block)
                     groups[header[2]] = root[1] if root else None, name[1] if name else None
+                    if icon := re.search(r'(?m)^add namegroup "[^"]+","[^"]*","([^"]+)"', block):
+                        group_icons[header[2]] = icon[1]
         elif path.endswith(".lsb"):
             translated.update(_strings(blob, english))
         elif _STATS.search(path):
@@ -239,7 +241,7 @@ def resolver(dataDir):
     for key in stats.keys() | by_stat.keys():
         root, group, _ = stats.get(key, (None, None, None))
         group_root, _ = groups.get(group or key, (None, None))
-        template = templates.get(root or group_root or by_stat.get(key))
+        template = templates.get(root) or templates.get(group_root) or templates.get(by_stat.get(key))
         seen_templates = set()
         while template and template["MapKey"] not in seen_templates:
             seen_templates.add(template["MapKey"])
@@ -254,13 +256,15 @@ def resolver(dataDir):
             seen.add(current)
             root, group, parent = stats.get(current, (None, None, None))
             group_root, name_group = groups.get(group or current, (None, None))
-            guid = root or group_root or by_stat.get(current)
+            guid = next((candidate for candidate in (root, group_root, by_stat.get(current)) if candidate in templates), None)
             label = group_names.get(name_group)
             display = translated.get(current) or group_text.get(label) or label or names.get(guid)
             if display:
                 names[key] = display
             if guid in icons:
                 icons[key] = icons[guid]
+            elif icon := group_icons.get(group or current):
+                icons.setdefault(key, icon)
             if display:
                 break
             current = parent
@@ -283,6 +287,10 @@ def resolver(dataDir):
             "Compendium label for VUL_Feather_Normal. The installed crafting table references this intermediate. "
             "The installed files have no matching item definition or icon. Availability in play is unverified."
         )
+    if cursed_feather and "CAS01_Pearl" not in stats:
+        names.setdefault("CAS01_Pearl", "Pearl (crafting reference)")
+    if stats_modules.get("QUEST_Herbmix") == "GameMaster":
+        names.setdefault("QUEST_Herbmix", "Herbmix (legacy reference)")
     return _Lookup(names, icons, descriptions, use_skills, english, templates, stats_modules)
 
 
