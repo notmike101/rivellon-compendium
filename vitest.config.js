@@ -8,6 +8,13 @@ export default {
                     include: ['tests/unit/**/*.test.js'],
                 },
             },
+            {
+                test: {
+                    name: 'native',
+                    environment: 'node',
+                    include: ['tests/native/**/*.test.js'],
+                },
+            },
         ],
     },
 };
