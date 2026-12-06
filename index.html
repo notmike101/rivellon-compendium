@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Rivellon Compendium · Divinity: Original Sin II</title>
+  <link rel="icon" href="/assets/journal-scroll-thumb.webp">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#search">Skip to item search</a>
+<header class="binding">
+  <div class="binding-title"><span class="crest" aria-hidden="true">✥</span><div><p>Divinity &nbsp;◆&nbsp; Original Sin II</p><h1>The Rivellon Compendium</h1></div></div>
+  <div class="binding-tools">
+    <label>Edition<select id="edition"></select></label>
+    <details id="content" class="content">
+      <summary id="content-label">Add-ons</summary>
+      <div class="content-panel">
+        <fieldset id="addons">
+          <legend>Game add-ons</legend>
+          <div id="addon-options"></div>
+          <div class="addon-actions"><button id="enable-addons" type="button">Enable all</button><button id="disable-addons" type="button">Disable all</button></div>
+        </fieldset>
+        <label id="legacy-option" hidden><input id="legacy" type="checkbox" checked> Include Classic legacy definitions</label>
+      </div>
+    </details>
+  </div>
+</header>
+<main class="book">
+  <aside class="verso"><div class="contents-inner">
+    <h2>Contents</h2><div class="flourish" aria-hidden="true">✧</div>
+    <nav id="categories" aria-label="Crafting categories"></nav>
+  </div></aside>
+  <section class="recto" aria-labelledby="chapter">
+    <header class="page-head"><h2 id="chapter">All items</h2><label class="search-box"><span aria-hidden="true">⚲</span><input type="search" id="search" aria-label="Search items, ingredients, places, or merchants" placeholder="Find an item, ingredient, place, or merchant…"></label></header>
+    <div class="index-tools"><span id="status" role="status">Loading the compendium…</span><div class="index-filters">
+    <label>Crafting <select id="crafting"><option value="">All items</option><option value="yes">Craftable only</option><option value="no">Not craftable</option></select></label>
+    <label>Acquisition <select id="acquisition"><option value="">Any source</option><option value="Purchased">Purchased</option><option value="Found">Found in the world</option><option value="Dropped">Dropped by an NPC</option><option value="Reward">Quest or scripted grant</option><option value="Loot table">Listed in a loot table</option></select></label>
+    <label id="gear-filter" hidden><span id="gear-label">Type</span><select id="gear"><option value="">All types</option></select></label>
+    <label>Region <select id="region"><option value="">Any region</option></select></label><label>Order <select id="sort" aria-label="Sort items"><option value="asc">A–Z</option><option value="desc">Z–A</option></select></label></div></div>
+    <nav id="letters" class="letters" aria-label="Jump to an initial"></nav>
+    <div class="ledger-head" aria-hidden="true"><span>Item</span><span>Crafting &amp; acquisition</span></div>
+    <div class="index-body">
+      <div id="index-scroll" role="region" aria-label="Item index" tabindex="0">
+        <div id="entries"></div>
+        <div id="empty" hidden><h3>No matching entries</h3><button id="clear">Reset filters</button></div>
+      </div>
+      <div id="journal-scroll" class="journal-scroll" hidden>
+        <button type="button" class="scroll-up" aria-label="Scroll recipes up" title="Scroll up"></button>
+        <input id="scroll-position" type="range" min="0" max="0" value="0" aria-label="Recipe scroll position" aria-orientation="vertical" aria-controls="index-scroll">
+        <button type="button" class="scroll-down" aria-label="Scroll recipes down" title="Scroll down"></button>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to use the item index.</noscript>
+  </section>
+</main>
+<aside id="item-inspector" class="item-inspector" role="tooltip" hidden></aside>
+</body>
+</html>

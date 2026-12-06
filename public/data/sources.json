@@ -1,0 +1,82 @@
+[
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch3.pak",
+    "priority": 12,
+    "member": "Public/DivinityOrigins_1301db3d-1f54-4e98-9be5-5094030916e4/Stats/Generated/ItemCombos.txt",
+    "sha256": "159e96d0ff001ebee9d05a64ce228af22ca7a75548395054334479ae31e92361",
+    "records": 40
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch3.pak",
+    "priority": 12,
+    "member": "Public/Shared/Stats/Generated/ItemCombos.txt",
+    "sha256": "84868764ecd61510bf6235c4b169ac0c7fb68e5d32e8b6b7e4f8ad61e7c913c4",
+    "records": 742
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch6.pak",
+    "priority": 20,
+    "member": "Public/AS_GrowYourHerbs/Stats/Generated/ItemCombos.txt",
+    "sha256": "e4612365fb383aabcb20ddcf51c29d197351cf7e2dd19b8c286556fa31b0a8a7",
+    "records": 78
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch5.pak",
+    "priority": 18,
+    "member": "Public/CMP_CraftingOverhaul/Stats/Generated/ItemCombos.txt",
+    "sha256": "fb86f4bdf4b80e7c63d713e0ae7e39dc88f7d2d9067194fa8f8d1c2eab4dcdb1",
+    "records": 93
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch6.pak",
+    "priority": 20,
+    "member": "Public/CMP_LevelUpEquipment/Stats/Generated/ItemCombos.txt",
+    "sha256": "b6a385e94134670864c11dbe40100f7f6b93836e12ce389f6bc6afbb16230d6a",
+    "records": 28
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch6.pak",
+    "priority": 20,
+    "member": "Public/CMP_SummoningImproved_Kamil/Stats/Generated/ItemCombos.txt",
+    "sha256": "fa1e6d0484d55183bd8afe92d354308b853fd6e42d0f1a33b578cc1b0c492648",
+    "records": 8
+  },
+  {
+    "edition": "Definitive Edition",
+    "archive": "Patch8.pak",
+    "priority": 26,
+    "member": "Public/ArmorSets/Stats/Generated/ItemCombos.txt",
+    "sha256": "aac2162e427fe0e541bd592bbba9118a899cf4e01783fb9a1ec96d2a8b3f9bd9",
+    "records": 16
+  },
+  {
+    "edition": "Classic",
+    "archive": "Patch5.pak",
+    "priority": 8,
+    "member": "Public/DivinityOrigins_1301db3d-1f54-4e98-9be5-5094030916e4/Stats/Generated/ItemCombos.txt",
+    "sha256": "bcee1aa0bae99f70c6c2b9d1b3ed65b85506c2204ef6b09296e909ab22c6d816",
+    "records": 44
+  },
+  {
+    "edition": "Classic",
+    "archive": "Origins.pak",
+    "priority": 0,
+    "member": "Public/DivinityOrigins_1301db3d-1f54-4e98-9be5-5094030916e4/Stats/ItemCombos.txt",
+    "sha256": "a5a1bcad2195beaa5d99820e09b72e8ad7283329f514ba5895302c737de8120d",
+    "records": 32
+  },
+  {
+    "edition": "Classic",
+    "archive": "Patch5.pak",
+    "priority": 8,
+    "member": "Public/Shared/Stats/Generated/ItemCombos.txt",
+    "sha256": "139ddd81b094e24ec8e3e603e07b7925cf8fd5729db310c6fc95a6dd1501e619",
+    "records": 853
+  }
+]

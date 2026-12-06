@@ -1,0 +1,327 @@
+"""Check the shipped offline item index in headless Microsoft Edge."""
+from pathlib import Path
+from collections import defaultdict
+import json
+import sys
+from PIL import Image
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+records = json.loads((ROOT / "public/data/recipes.json").read_text(encoding="utf8"))
+icon_maps = json.loads((ROOT / "tools/mining/icon-map.json").read_text(encoding="utf8"))
+missing, checked, sheets = set(), set(), {}
+for recipe in records:
+    edition = recipe["edition"]
+    for output in recipe["results"]:
+        identity = (edition, output["id"])
+        if not output.get("sprite"):
+            missing.add(identity)
+            continue
+        sprite = output["sprite"]
+        assert sprite == icon_maps[edition][output["iconKey"].lower()]
+        sheet, x, y, w, h = sprite
+        if sheet not in sheets:
+            with Image.open(ROOT / "public/assets" / sheet) as image:
+                sheets[sheet] = image.convert("RGBA")
+        atlas = sheets[sheet]
+        assert 0 <= x < x+w <= atlas.width and 0 <= y < y+h <= atlas.height
+        assert atlas.crop((x, y, x+w, y+h)).getbbox()
+        checked.add(identity)
+assert missing == {("Definitive Edition", "VUL_Feather_Normal"),
+                   ("Classic", "Quest_Food_SurvivalBread"), ("Classic", "QUEST_MusticalOmelet_A")}
+print(f"Verified atlas coordinates and non-empty pixels for {len(checked)} edition/output pairs.")
+metadata = json.loads((ROOT / "public/data/items.json").read_text(encoding="utf8"))
+for recipe in records:
+    assert all(i["id"] in metadata[recipe["edition"]] for i in recipe["results"])
+assert metadata["Classic"]["SCROLL_Haste"]["skills"][0]["name"] == "Haste"
+assert metadata["Definitive Edition"]["LOOT_Rune_Thunder_Small"]["groups"]["Socketed in armour"] == ["+5% Air resistance"]
+catalog = json.loads((ROOT / "public/data/catalog.json").read_text(encoding="utf8"))
+de = [r for r in records if r["edition"] == "Definitive Edition"]
+de_items = catalog["Definitive Edition"]
+assert all(key in metadata[edition] for edition, entries in catalog.items() for key in entries)
+assert len(de_items) > 2500
+assert "Stats_Burning" not in de_items and "Stats_Hasted" not in de_items
+assert de_items["TOOL_Dye_Black"]["category"] == "Materials"
+assert de_items["FUR_BoilingPot_A"]["category"] == "Tools & Containers"
+assert de_items["SCROLL_Haste"]["category"] == "Scrolls"
+assert de_items["SKILLBOOK_Ranger_FirstAid"]["category"] == "Skillbooks"
+items = defaultdict(list)
+for recipe in de:
+    for name in {i["name"] for i in recipe["results"]} or {recipe["name"]}:
+        items[name].append(recipe)
+source_text = json.loads((ROOT / "public/data/acquisition.json").read_text(encoding="utf8"))["strings"]
+url = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4173/"
+lockpick_tables = [source_text[src[3]] for src in de_items["TOOL_Lockpick"]["sources"] if source_text[src[0]] == "Loot table"]
+assert any("40% of listed row weight" in detail and "World drop chance is unknown" in detail for detail in lockpick_tables)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="msedge", headless=True, args=["--disable-gpu"])
+    page = browser.new_page(viewport={"width":1280,"height":850})
+    errors = []
+    page.set_default_timeout(6000)
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
+    page.goto(url)
+    expect(page.get_by_role("heading",name="The Rivellon Compendium",exact=True)).to_be_visible()
+    expect(page).to_have_title("The Rivellon Compendium · Divinity: Original Sin II")
+    search = page.locator("#search")
+    entries = page.locator("#entries article")
+    status = page.locator("#status")
+    expected_names = set(items) | {x["name"] for x in de_items.values()}
+    expect(status).to_have_text(f"{len(expected_names):,} entries · {len(de):,} recipes")
+    assert entries.count()==len(expected_names)
+    assert page.get_by_role("heading",name="Acid Infusion Skillbook",exact=True).count()==1
+    page.locator("#crafting").select_option("yes")
+    crafted_names = {i["name"] for r in de for i in r["results"]}
+    assert entries.count() == len(crafted_names)
+    page.locator("#crafting").select_option("no")
+    assert entries.count() == len(expected_names - crafted_names)
+    page.locator("#crafting").select_option("")
+    chapters = page.locator("#categories button")
+    names = chapters.evaluate_all("(buttons)=>buttons.map(b=>b.dataset.category)")
+    assert {"Skillbooks","Scrolls","Materials","Tools & Containers","Books & Notes","Quest Items","Miscellaneous"} <= set(names)
+    assert "Grimoire" not in names and "Objects" not in names
+    found = dict(entries.evaluate_all("(els)=>els.map(e=>[e.querySelector('h3').textContent,e.querySelectorAll('.method:not(.acquisition):not(.catalog-variants)').length])"))
+    assert {name:count for name,count in found.items() if count} == {name:len(rows) for name,rows in items.items()}
+    def check_layout(width,height):
+        page.set_viewport_size({"width":width,"height":height})
+        pane=page.locator("#index-scroll")
+        fixed=[page.locator(selector) for selector in (".binding",".verso",".page-head","#letters")]
+        before=[control.bounding_box() for control in fixed]
+        assert pane.evaluate("e=>e.clientHeight > 40 && e.scrollHeight > e.clientHeight")
+        pane.evaluate("e=>e.scrollTop=e.scrollHeight")
+        assert pane.evaluate("e=>e.scrollTop > 0")
+        assert [control.bounding_box() for control in fixed]==before
+        assert page.locator(".binding").bounding_box()["width"]==width
+        assert page.locator(".book").bounding_box()["y"]+page.locator(".book").bounding_box()["height"]==height
+        assert page.evaluate("document.documentElement.scrollWidth===innerWidth && scrollY===0")
+    for size in [(1920,1080),(1280,720),(320,720)]:
+        check_layout(*size)
+    page.set_viewport_size({"width":1280,"height":850})
+    page.locator("#letters").get_by_role("button",name="Jump to S",exact=True).click()
+    assert page.locator("article:focus h3").inner_text().startswith("S")
+    assert page.locator("#index-scroll").evaluate("e=>e.scrollTop > 0")
+    page.locator("#letters").get_by_role("button",name="Jump to A",exact=True).click()
+    assert page.locator("article:focus h3").inner_text().startswith("A")
+    acid = entries.filter(has=page.get_by_role("heading",name="Acid Infusion Skillbook",exact=True))
+    assert acid.locator(".method:not(.acquisition):not(.catalog-variants) > summary:visible").count() == 3
+    rail = page.locator("#journal-scroll")
+    slider = page.get_by_role("slider", name="Recipe scroll position")
+    pane = page.locator("#index-scroll")
+    rail.get_by_role("button", name="Scroll recipes down").click()
+    page.wait_for_function("document.querySelector('#index-scroll').scrollTop > 0")
+    slider.press("End")
+    page.wait_for_function("""() => {
+        const pane = document.querySelector('#index-scroll');
+        return Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 2;
+    }""")
+    slider.press("Home")
+    assert pane.evaluate("e=>e.scrollTop") == 0
+    bounds = slider.bounding_box()
+    page.mouse.move(bounds["x"] + bounds["width"]/2, bounds["y"] + 13)
+    page.mouse.down()
+    page.mouse.move(bounds["x"] + bounds["width"]/2, bounds["y"] + bounds["height"]/2, steps=5)
+    page.mouse.up()
+    assert 25 < int(slider.get_attribute("aria-valuetext").rstrip("%")) < 75
+    details = acid.locator(".method:not(.acquisition):not(.catalog-variants) > summary").first
+    details.press("Enter")
+    expect(acid.locator(".method:not(.acquisition):not(.catalog-variants)").first).to_have_attribute("open", "")
+    details.press("Enter")
+    expect(acid.locator(".method:not(.acquisition):not(.catalog-variants)").first).not_to_have_attribute("open", "")
+    search.fill("Medium Healing Potion")
+    potion=entries.filter(has=page.get_by_role("heading",name="Medium Healing Potion",exact=True))
+    assert potion.count()==1 and "Disguised poison" in potion.inner_text()
+    for name, atlas in [("Blessed Vulture Feather", "Icons_DOS2_LarianMods"),
+                        ("Haste Scroll", "Items_Books")]:
+        search.fill(name)
+        item = entries.filter(has=page.get_by_role("heading",name=name,exact=True))
+        assert atlas in item.locator(".item-head .tile").evaluate("e=>getComputedStyle(e).backgroundImage")
+    search.fill("apple pie oven")
+    assert "Oven" in entries.filter(has=page.get_by_role("heading",name="Apple Pie",exact=True)).inner_text()
+    search.fill("Improvised Staff")
+    staff = entries.filter(has=page.get_by_role("heading", name="Improvised Staff", exact=True))
+    staff.locator(".method > summary").filter(has_text="Variable outcome").first.click()
+    staff.get_by_text("Option 4",exact=False).first.wait_for()
+    inspector = page.get_by_role("tooltip")
+    header = staff.locator(".item-head")
+    whitespace = {"x":header.bounding_box()["width"]-4,"y":5}
+    header.hover(position=whitespace)
+    expect(inspector).to_be_hidden()
+    header.locator(".art").hover()
+    expect(inspector).to_contain_text("Inspect a recipe result or an item variant for its exact properties.")
+    page.keyboard.press("Escape")
+    header.get_by_role("button",name="Improvised Staff",exact=True).hover()
+    expect(inspector).to_be_visible()
+    header.locator(".rubric").hover()
+    expect(inspector).to_be_hidden()
+    target = staff.locator(".method-output").filter(has_text="Option 3").get_by_role("button")
+    staff.locator(".method-output").filter(has_text="Option 2").get_by_role("button").press("Tab")
+    expect(target).to_be_focused()
+    expect(inspector).to_contain_text("Poison damage")
+    expect(inspector).to_contain_text("Intelligence 12")
+    expect(inspector).to_contain_text("Staff Of Magus")
+    target.press("Escape")
+    expect(inspector).to_be_hidden()
+    target.click()
+    expect(inspector).to_contain_text("Poison damage")
+    target.click()
+    expect(inspector).to_be_hidden()
+    search.fill("Haste Scroll")
+    page.get_by_role("button",name="Haste Scroll",exact=True).hover()
+    expect(inspector).to_contain_text("Casts skill")
+    expect(inspector).to_contain_text("1 AP to use")
+    expect(inspector).to_contain_text("an additional 1 AP per turn")
+    expect(inspector).to_contain_text("Applies Hasted for 2 turns")
+    spell_examples = {
+        "Grasp of the Starved Skillbook": ["blood surfaces and clouds", "2 AP", "2 Source",
+            "2 memory slots", "5 turn cooldown", "Requires Necromancer 3", "Range: 13 m",
+            "Resisted by Physical Armour"],
+        "Grasp of the Starved Scroll": ["2 AP to use this item", "Learned spell", "2 Source"],
+        "Nailbomb Grenade": ["2 AP to use this item", "Blast radius: 4 m", "Applies Bleeding for 3 turns"],
+    }
+    for name, phrases in spell_examples.items():
+        search.fill(name)
+        page.get_by_role("button",name=name,exact=True).hover()
+        for phrase in phrases:
+            expect(inspector).to_contain_text(phrase)
+    assert metadata["Classic"]["SKILLBOOK_Necromancy_GraspOfTheStarved"]["skills"][0]["effects"]
+    search.fill("boneduts")
+    expect(status).to_contain_text("Close spelling matches")
+    expect(entries.get_by_role("heading",name="Bonedust",exact=True)).to_have_count(1)
+    search.fill("Bonedust")
+    expect(status).not_to_contain_text("Close spelling matches")
+    bone=entries.filter(has=page.get_by_role("heading",name="Bonedust",exact=True))
+    bone.scroll_into_view_if_needed()
+    expect(bone).to_contain_text("Mortar And Pestle",ignore_case=True)
+    assert bone.evaluate("""e=>{
+        const methods=e.querySelector('.methods');
+        const craft=methods.querySelector('details:not(.acquisition):not(.catalog-variants)');
+        return craft && !!(craft.compareDocumentPosition(methods.querySelector('.acquisition')) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }""")
+    method = bone.locator(".method:not(.acquisition):not(.catalog-variants) > summary").first
+    before = method.bounding_box()
+    method.click()
+    bone.get_by_role("heading",name="What you need").wait_for()
+    assert method.bounding_box() == before
+    assert bone.get_by_text("Kept after crafting").is_visible()
+    assert bone.get_by_role("heading",name="What you get").is_visible()
+    assert not bone.get_by_text("Recipe ID",exact=False).is_visible()
+    bone.get_by_text("Game data",exact=True).click()
+    assert bone.get_by_text("Recipe ID",exact=False).is_visible()
+    method.click()
+    assert method.bounding_box() == before
+    controls = [page.locator(selector).bounding_box() for selector in ("#edition", "#content-label")]
+    assert abs((controls[0]["y"]+controls[0]["height"]/2) - (controls[1]["y"]+controls[1]["height"]/2)) < 1
+
+    search.fill("")
+    page.locator("#categories").get_by_role("button",name="Potions",exact=False).click()
+    assert page.locator("#chapter").inner_text()=="Potions"
+    ascending = entries.first.locator("h3").inner_text()
+    page.locator("#sort").select_option("desc")
+    assert entries.first.locator("h3").inner_text()!=ascending
+    search.fill("zzqqzzz")
+    assert entries.count()==0
+    rail.wait_for(state="hidden")
+    page.locator("#clear").click()
+    acquisition = page.locator("#acquisition")
+    region = page.locator("#region")
+    acquisition.select_option("Purchased")
+    region.select_option("Fort Joy")
+    search.fill("Bahaara First Aid")
+    expect(status).to_contain_text("Close spelling matches")
+    first_aid = entries.filter(has=page.get_by_role("heading",name="First Aid Skillbook",exact=True))
+    first_aid.get_by_text("Where to get it",exact=True).click()
+    expect(first_aid.get_by_text("Bahara",exact=True)).to_be_visible()
+    expect(first_aid.get_by_text("FTJ_Skillbook_RangerTrainer",exact=True)).to_have_count(0)
+    acquisition.select_option("Found")
+    search.fill("Long Branch")
+    branch = entries.filter(has=page.get_by_role("heading",name="Long Branch",exact=True))
+    branch.get_by_text("Where to get it",exact=True).click()
+    expect(branch.get_by_text("Placed pickup",exact=True).first).to_be_visible()
+    region.select_option("Nameless Isle")
+    acquisition.select_option("Dropped")
+    search.fill("Cowl of True Sight")
+    cowl = entries.filter(has=page.get_by_role("heading",name="Cowl of True Sight",exact=True))
+    cowl.get_by_text("Where to get it",exact=True).click()
+    expect(cowl.get_by_text("Bishop Alexandar",exact=True)).to_be_visible()
+    acquisition.select_option("Reward")
+    region.select_option("Reaper's Coast")
+    search.fill("Lohar")
+    hammer = entries.filter(has=page.get_by_role("heading",name="Lohar's Two Handed Source Hammer",exact=True))
+    hammer.get_by_text("Where to get it",exact=True).click()
+    expect(hammer.get_by_text("Lohar",exact=True)).to_be_visible()
+    acquisition.select_option("")
+    region.select_option("")
+    search.fill("")
+    nav=page.locator("#categories")
+    nav.locator('[data-category="Scrolls"]').click()
+    search.fill("Haste Scroll")
+    haste=entries.filter(has=page.get_by_role("heading",name="Haste Scroll",exact=True))
+    assert haste.locator(".method:not(.acquisition):not(.catalog-variants):visible").count() > 0
+    assert haste.locator(".acquisition").count()==1
+    search.fill("")
+    nav.locator('[data-category="Weapons"]').click()
+    page.get_by_label("Weapon type").select_option("Staff")
+    expect(page.get_by_role("heading",name="Improvised Staff",exact=True)).to_have_count(1)
+    assert entries.count()==len({i["name"] for i in de_items.values() if i.get("gear")=="Staff"})
+    nav.locator('[data-category="Armour"]').click()
+    page.get_by_label("Armour slot").select_option("Head")
+    expect(page.get_by_role("heading",name="Cowl of True Sight",exact=True)).to_have_count(1)
+    assert entries.count()==len({i["name"] for i in de_items.values() if i.get("gear")=="Head"})
+    nav.locator('[data-category=""]').click()
+    expect(page.locator("#gear-filter")).to_be_hidden()
+    menu = page.locator("#content-label")
+    if not page.locator("#content").evaluate("e=>e.open"):
+        menu.press("Enter")
+    expect(page.locator("#content")).to_have_attribute("open", "")
+    crafting_modules = {r["module"] for r in de if r["scope"] == "Optional add-on"}
+    modules = {element.get_attribute("value") for element in page.locator("#addon-options input").all()}
+    assert crafting_modules <= modules
+    assert page.locator("#addon-options input:checked").count() == len(modules)
+    page.locator("#content").get_by_role("button",name="Disable all",exact=True).click()
+    assert "798 recipes" in status.inner_text()
+    for module in sorted(crafting_modules):
+        checkbox = page.locator("#content").get_by_role("checkbox",name=module,exact=True)
+        checkbox.check()
+        count = sum(r["module"] == module for r in de)
+        assert f"{798+count:,} recipes" in status.inner_text()
+        assert set(page.locator(".method:not(.acquisition) > summary .source-tag").all_text_contents()) == {module}
+        checkbox.uncheck()
+    herbs = page.locator("#content").get_by_role("checkbox",name="Herb Gardens",exact=True)
+    herbs.check()
+    page.reload()
+    expect(status).to_contain_text("876 recipes")
+    assert menu.inner_text().endswith(f"1/{len(modules)}")
+    menu.click()
+    assert herbs.is_checked()
+    herbs.press("Escape")
+    assert not page.locator("#content").evaluate("e=>e.open")
+    page.locator("#edition").select_option("Classic")
+    assert "929 recipes" in status.inner_text()
+    menu.click()
+    assert page.locator("#addons").is_hidden()
+    page.locator("#content").get_by_role("checkbox",name="Include Classic legacy definitions").uncheck()
+    assert "897 recipes" in status.inner_text()
+    page.locator("#edition").select_option("Definitive Edition")
+    assert "876 recipes" in status.inner_text()
+    page.set_viewport_size({"width":320,"height":720})
+    menu.click()
+    panel = page.locator(".content-panel").bounding_box()
+    assert panel["x"] >= 0 and panel["x"]+panel["width"] <= 320, panel
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#content").get_by_role("button",name="Enable all",exact=True).click()
+    assert "1,005 recipes" in status.inner_text()
+    assert page.locator("#categories button:visible").count()==len(names)
+    menu.press("Escape")
+    search.fill("Haste Scroll")
+    page.get_by_role("button",name="Haste Scroll",exact=True).click()
+    bounds=inspector.bounding_box()
+    assert 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= 320
+    assert 0 <= bounds["y"] and bounds["y"] + bounds["height"] <= 720
+    trigger = page.get_by_role("button",name="Haste Scroll",exact=True)
+    anchor = trigger.bounding_box()
+    assert bounds["y"]+bounds["height"] <= anchor["y"] or bounds["y"] >= anchor["y"]+anchor["height"]
+    trigger.click()
+    expect(inspector).to_be_hidden()
+    assert not errors,errors
+    browser.close()
+print(f"Verified {len(items)} unique entries and every associated Definitive Edition method offline.")
