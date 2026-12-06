@@ -32,3 +32,7 @@ test('captures uncaught page errors and console errors separately in the Edge ap
     expect(observations.runnerOrigin).toBe(globalThis.location.origin);
     expect(observations.runnerOrigin).not.toBe(observations.appOrigin);
 });
+
+test('rejects two matching headings when only one is focused', async () => {
+    await expect(commands.runAppScenario('duplicateFocus', inject('appUrl'))).rejects.toThrow(/strict mode violation:.*resolved to 2 elements/u);
+});

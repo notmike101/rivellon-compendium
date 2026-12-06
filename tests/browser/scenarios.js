@@ -81,7 +81,9 @@ function locatorChecks(page) {
         return {
             toBeVisible: () => locator.waitFor({ state: 'visible' }),
             toBeHidden: () => locator.waitFor({ state: 'hidden' }),
-            toBeFocused: () => locator.and(page.locator(':focus')).waitFor({ state: 'attached' }),
+            toBeFocused: () => waitForObservation(async () => {
+                expect(await locator.evaluate((element) => element === element.getRootNode().activeElement), label).toBe(true);
+            }),
             toHaveAccessibleName: (name) => locator.and(page.getByRole('button', { name, exact: true })).waitFor(),
             toHaveAttribute: (name, value) => waitForObservation(async () => {
                 expect(await locator.getAttribute(name), label).toBe(value);
@@ -1259,4 +1261,21 @@ async function full(page, url) {
     return { ...links, ...index, ...combat };
 }
 
-export const scenarios = { full, diagnostics };
+/**
+ * Exercise strict focus matching with two headings that have the same accessible name.
+ *
+ * @param {import('playwright').Page} page - Fresh page for the fixture.
+ * @returns {Promise<void>} Focus check completion.
+ */
+async function duplicateFocus(page) {
+    await page.setContent('<h2 tabindex="0">Focus probe</h2><h2 tabindex="0">Focus probe</h2>');
+
+    const headings = page.getByRole('heading', { name: 'Focus probe', exact: true });
+    const check = locatorChecks(page);
+
+    await headings.first().focus();
+    await check(headings.first()).toBeFocused();
+    await check(headings).toBeFocused();
+}
+
+export const scenarios = { full, diagnostics, duplicateFocus };
