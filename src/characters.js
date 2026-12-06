@@ -183,7 +183,7 @@ function initCharacters(changed, combatRules) {
             return;
         }
 
-        active = editing || crypto.randomUUID();
+        active = editing || crypto.getRandomValues(new Uint32Array(4)).join('-');
         profiles = [...profiles.filter((profile) => profile.id !== active), { id: active, name: title, stats: values }];
         edit(activeCharacter());
         persist();

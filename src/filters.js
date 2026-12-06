@@ -112,6 +112,7 @@ document.addEventListener('click', (event) => {
 });
 content.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && content.open) {
+        event.preventDefault();
         content.open = false;
         el('content-label').focus();
     }

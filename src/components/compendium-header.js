@@ -1,7 +1,8 @@
 const markup = `
 <div class="binding-title"><span class="crest" aria-hidden="true">✥</span><div><p>Divinity &nbsp;◆&nbsp; Original Sin II</p><h1>The Rivellon Compendium</h1></div></div>
 <label class="search-box"><span aria-hidden="true">⚲</span><input type="search" id="search" aria-label="Search item names and ingredients" placeholder="Find an item or ingredient…"></label>
-<div class="binding-tools">
+<button id="open-browse" type="button" aria-haspopup="dialog" aria-controls="browse-dialog" hidden>Filters</button>
+<div class="binding-tools" id="binding-tools">
   <label>Edition<select id="edition"></select></label>
   <details id="content" class="content">
     <summary id="content-label">Add-ons</summary>

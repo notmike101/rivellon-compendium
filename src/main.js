@@ -1,6 +1,7 @@
 import './styles.css';
 import './components/compendium-header.js';
 import './components/dialog-heading.js';
+import './components/mobile-browse.js';
 import './components/journal-scrollbar.js';
 import { chapters, craftingUses, currentIndex, recipeInChapter, relatedSkillbooks, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
@@ -18,6 +19,7 @@ const pageTitle = document.title;
 const edition = el('edition');
 const itemView = el('item-page');
 const pane = el('index-scroll');
+const browse = document.querySelector('mobile-browse');
 const indexControls = ['edition', 'search', 'acquisition', 'region', 'crafting', 'sort'];
 
 /**
@@ -46,6 +48,7 @@ function renderRoute(restore = false) {
     el('item-contents').hidden = !name;
     el('index-page').hidden = Boolean(name);
     el('index-contents').hidden = Boolean(name);
+    browse.showRoute(Boolean(name));
     document.querySelector('.skip').href = name ? '#item-page-title' : '#search';
     document.querySelector('.skip').textContent = name ? 'Skip to item details' : 'Skip to item search';
     document.title = name ? `${name} · The Rivellon Compendium` : pageTitle;
@@ -182,6 +185,7 @@ function render() {
             pageContent.replaceChildren(page);
             el('item-sections').replaceChildren(...[...page.querySelectorAll('[data-item-section]')].map((heading) =>
                 button(heading.textContent, () => {
+                    browse.dismiss();
                     heading.scrollIntoView({ block: 'start' });
                     heading.focus({ preventScroll: true });
                 })));
@@ -269,33 +273,44 @@ function render() {
 
     letters.replaceChildren();
     const initials = new Map();
+    const pages = [];
+    const cardsPerPage = 32;
 
-    for (const [i, { group }] of visible.entries()) {
+    for (const [i, { group, card }] of visible.entries()) {
         const initial = group.name[0].toUpperCase();
 
         if (!initials.has(initial)) {
-            initials.set(initial, i);
+            initials.set(initial, card);
         }
+
+        if (i % cardsPerPage === 0) {
+            const page = node('div', null, 'index-card-group');
+
+            page.style.setProperty('--estimated-height', `${Math.min(cardsPerPage, visible.length - i) * 76}px`);
+            pages.push(page);
+        }
+
+        pages.at(-1).append(card);
     }
 
     for (const letter of [...new Set([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', ...initials.keys()])].sort()) {
-        const index = initials.get(letter);
+        const target = initials.get(letter);
         const b = button(letter, () => {
-            const target = el('entries').children[index];
-
+            browse.dismiss();
             target.focus({ preventScroll: true });
             target.scrollIntoView({ block: 'start' });
         });
 
-        b.disabled = index === undefined;
+        b.disabled = !target;
         b.setAttribute('aria-label', `Jump to ${letter}`);
         letters.append(b);
     }
 
+    browse.setFiltered(Boolean(selected || acquisition || region || crafted || gear || el('sort').selectedIndex));
     el('chapter').textContent = selected || 'All items';
     el('status').textContent = `${visible.length.toLocaleString() + (visible.length === 1 ? ' entry' : ' entries')
     } · ${matches.size.toLocaleString()}${matches.size === 1 ? ' recipe' : ' recipes'}${fuzzy ? ' · Close spelling matches' : ''}`;
-    el('entries').replaceChildren(...visible.map(({ card }) => card));
+    el('entries').replaceChildren(...pages);
     el('index-scroll').scrollTop = 0;
     el('empty').hidden = !!visible.length;
 }
@@ -373,8 +388,12 @@ el('clear').addEventListener('click', () => {
         el(id).value = '';
     }
 
+    el('sort').value = 'relevance';
     render();
-    el('search').focus();
+
+    if (!el('browse-dialog').open) {
+        el('search').focus();
+    }
 });
 el('addon-options').addEventListener('addonchange', render);
 initCharacters(() => {

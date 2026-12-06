@@ -265,6 +265,7 @@ button:disabled{cursor:default}
   align-content: start;
   padding: 2px 3px 14px;
 }
+.index-card-group { display: contents; }
 .item-card {
   position: relative;
   min-width: 0;
@@ -502,3 +503,139 @@ button:disabled{cursor:default}
 }
 
 item-properties, combat-target, combat-strike { display: block; }
+
+mobile-browse { display: contents; }
+
+@media (max-width: 650px) {
+  .binding { flex-wrap: nowrap; padding: 5px 8px; }
+  .binding-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .binding .search-box { flex: 1; margin: 0; }
+  .binding input[type="search"] { font-size: 1rem; }
+  #open-browse {
+    touch-action: manipulation;
+    min-width: 86px;
+    min-height: 44px;
+    padding: 0 10px;
+    flex: none;
+    color: #f4ddb1;
+    border: 1px solid #ad9263;
+    background: #38251d;
+  }
+  #index-contents { display: none; }
+  .book { grid-template-rows: minmax(0, 1fr); }
+  .book:has(#item-page:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+  #index-page { display: grid; grid-template: "chapter status" auto "list list" minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 6px; }
+  #index-page .page-head { grid-area: chapter; padding: 0 0 4px; }
+  #index-page .page-head h2 { font-size: 1.05rem; overflow-wrap: anywhere; }
+  #index-page .index-tools { grid-area: status; padding: 0 0 4px; text-align: right; max-width: 45vw; }
+  #index-page .index-body { grid-area: list; }
+  #entries { display: block; }
+  .index-card-group {
+    display: block;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--estimated-height);
+  }
+  .recto { padding: 5px 6px 0; }
+
+  #open-browse[data-active]::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: 5px;
+    border-radius: 50%;
+    background: #e6be72;
+    vertical-align: middle;
+  }
+
+  #browse-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: min(calc(100% - 12px), 520px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 10px max(8px, env(safe-area-inset-bottom));
+    border: 3px double #926c46;
+    background: linear-gradient(#f4e5c7df, #e4cda6eb), url("/assets/book-page.webp") center / cover;
+    color: var(--ink);
+    box-shadow: 0 -6px 24px #1a100ecc;
+  }
+  /* Skip rendering the obscured catalog while the modal owns focus. */
+  body:has(#browse-dialog[open]) .book { content-visibility: hidden; }
+  #browse-dialog::backdrop { background: #160e0bab; }
+  #browse-dialog dialog-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-inline: -10px;
+    padding: 0 10px 0 14px;
+    border-bottom: 3px double #a17c4b;
+    color: #f4ddb1;
+    background: linear-gradient(100deg,#2a1b17,#492724 66%,#2c1d19);
+  }
+  #browse-dialog h2 { font-size: 1.35rem; font-weight: 500; }
+  #browse-dialog dialog-heading button { color: #f4ddb1; min-height: 44px; }
+  #browse-dialog > :is(section, details) { padding: 8px 2px; border-bottom: 1px solid var(--line); }
+  #browse-dialog h3 { color: var(--wine); margin: 0 0 4px; font-size: 1rem; }
+  #browse-filters { display: flex; flex-direction: column; }
+  #browse-reset {
+    align-self: end;
+    min-height: 44px;
+    padding-inline: 4px;
+    color: var(--wine);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #browse-dialog .index-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 9px;
+  }
+  #browse-dialog .index-filters label {
+    display: grid;
+    gap: 2px;
+    font-size: .76rem;
+    color: #5d3a2c;
+  }
+  #browse-dialog select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 4px 5px;
+    border: 1px solid #ac8d63;
+    background: #f8ebd1;
+    color: var(--ink);
+    font-size: 1rem;
+  }
+  #browse-dialog #categories { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 9px; }
+  #browse-dialog #categories button { min-height: 44px; font-size: .86rem; }
+  #browse-dialog #categories button span { overflow-wrap: anywhere; }
+  #browse-dialog > details > summary {
+    align-content: center;
+    min-height: 44px;
+    color: var(--wine);
+    font-weight: 600;
+  }
+  #browse-dialog .letters { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); border: 0; }
+  #browse-dialog .letters button { min-height: 44px; }
+  #browse-dialog .letters button:disabled { opacity: .55; }
+  #browse-dialog .binding-tools { display: grid; gap: 5px; margin: 0; }
+  #browse-dialog .binding-tools :is(label, summary) { color: var(--ink); font-size: .9rem; }
+  #browse-dialog .binding-tools > :is(button, details > summary) { min-height: 44px; align-content: center; }
+  #browse-dialog .binding-tools > button { color: var(--wine); }
+  #browse-dialog .content-panel { position: static; width: auto; max-width: none; transform: none; }
+  #browse-dialog #item-sections { display: grid; }
+  #browse-dialog #item-sections button { min-height: 44px; border-bottom: 1px dotted var(--line); }
+}

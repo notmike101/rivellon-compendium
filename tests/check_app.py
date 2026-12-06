@@ -197,7 +197,7 @@ with sync_playwright() as pw:
     def check_layout(width,height):
         page.set_viewport_size({"width":width,"height":height})
         pane=page.locator("#index-scroll")
-        fixed=[page.locator(selector) for selector in (".binding","#index-contents",".page-head","#letters")]
+        fixed=[page.locator(selector) for selector in (".binding",".page-head")]
         before=[control.bounding_box() for control in fixed]
         assert pane.evaluate("e=>e.clientHeight > 40 && e.scrollHeight > e.clientHeight")
         pane.evaluate("e=>e.scrollTop=e.scrollHeight")
@@ -206,6 +206,53 @@ with sync_playwright() as pw:
         assert page.locator(".binding").bounding_box()["width"]==width
         assert page.locator(".book").bounding_box()["y"]+page.locator(".book").bounding_box()["height"]==height
         assert page.evaluate("document.documentElement.scrollWidth===innerWidth && scrollY===0")
+    for width, height in [(320,568),(390,844),(568,320)]:
+        check_layout(width,height)
+        assert page.locator("#index-scroll").bounding_box()["height"] >= height * .70
+        expect(search).to_be_visible()
+    page.set_viewport_size({"width":390,"height":844})
+    search.click()
+    page.set_viewport_size({"width":390,"height":480})
+    expect(search).to_be_focused()
+    search.fill("Haste Scroll")
+    expect(entries.get_by_role("heading", name="Haste Scroll", exact=True)).to_be_visible()
+    search.fill("")
+    page.locator("#index-scroll").focus()
+    browse_button = page.locator("#open-browse")
+    browse_panel = page.get_by_role("dialog", name="Filters")
+    mobile_pane = page.locator("#index-scroll")
+    mobile_pane.evaluate("e => e.scrollTop = 600")
+    browse_button.click()
+    expect(browse_panel).to_be_visible()
+    browse_panel.press("Escape")
+    expect(browse_panel).to_be_hidden()
+    assert mobile_pane.evaluate("e => e.scrollTop") == 600
+    browse_button.click()
+    expect(browse_panel).to_be_visible()
+    browse_panel.get_by_role("button", name="Potions", exact=False).click()
+    expect(browse_panel).to_be_visible()
+    browse_panel.locator("#crafting").select_option("yes")
+    browse_panel.press("Escape")
+    expect(browse_button).to_be_focused()
+    expect(browse_button).to_have_accessible_name("Filters, active")
+    browse_button.click()
+    browse_panel.get_by_role("button", name="Reset filters", exact=True).click()
+    expect(browse_button).to_have_accessible_name("Filters")
+    browse_panel.get_by_text("Jump to a letter", exact=True).click()
+    browse_panel.get_by_role("button", name="Jump to S", exact=True).click()
+    expect(browse_panel).to_be_hidden()
+    assert page.locator("article:focus h3").inner_text().startswith("S")
+    browse_button.click()
+    browse_panel.get_by_text("Game and tools", exact=True).click()
+    browse_panel.get_by_role("button", name="Character profiles").click()
+    profiles = page.get_by_role("dialog", name="Character profiles")
+    expect(profiles).to_be_visible()
+    profiles.press("Escape")
+    expect(browse_button).to_be_focused()
+    browse_button.click()
+    page.set_viewport_size({"width":651,"height":720})
+    expect(browse_panel).to_be_hidden()
+    expect(page.locator("#index-contents #categories")).to_be_visible()
     for size in [(1920,1080),(1280,720),(320,720)]:
         check_layout(*size)
     page.set_viewport_size({"width":1280,"height":850})
@@ -489,20 +536,34 @@ with sync_playwright() as pw:
     page.locator("#edition").select_option("Definitive Edition")
     assert "876 recipes" in status.inner_text()
     page.set_viewport_size({"width":320,"height":720})
+    browse = page.get_by_role("button", name="Filters", exact=True)
+    sheet = page.get_by_role("dialog", name="Filters")
+    browse.click()
+    page.get_by_role("dialog", name="Filters").get_by_text("Game and tools", exact=True).click()
     menu.click()
     panel = page.locator(".content-panel").bounding_box()
     assert panel["x"] >= 0 and panel["x"]+panel["width"] <= 320, panel
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.locator("#content").get_by_role("button",name="Enable all",exact=True).click()
-    assert "1,005 recipes" in status.inner_text()
     assert page.locator("#categories button:visible").count()==len(names)
     menu.press("Escape")
+    expect(sheet).to_be_visible()
+    sheet.get_by_role("button", name="Close", exact=True).click()
+    expect(status).to_contain_text("1,005 recipes")
     search.fill("Haste Scroll")
     open_item("Haste Scroll", icon=True)
     expect(detail.locator(".item-properties").first).to_contain_text("Applies Hasted for 2 turns")
+    page.get_by_role("button", name="Contents", exact=True).click()
+    sheet = page.get_by_role("dialog", name="Contents")
+    expect(sheet.get_by_role("heading", name="Item sections")).to_be_visible()
+    expect(sheet.locator("#browse-filters")).to_be_hidden()
+    sheet.get_by_role("button", name="Crafting methods", exact=True).click()
+    expect(sheet).to_be_hidden()
+    expect(detail.get_by_role("heading", name="Crafting methods", exact=True)).to_be_focused()
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     return_to_index()
     expect(search).to_have_value("Haste Scroll")
+    page.set_viewport_size({"width":1280,"height":850})
     page.goto(f"{url.rstrip('/')}/?item=Fireball+Scroll&edition=Definitive+Edition")
     expect(detail.get_by_role("heading", name="Fireball Scroll", exact=True)).to_be_visible()
     estimate = detail.locator(".damage-estimate").first
@@ -828,9 +889,19 @@ with sync_playwright() as pw:
             expect(settings).to_have_text(long_name)
             for width in (320, 480, 650, 800, 1000, 1280, 1920):
                 page.set_viewport_size({"width": width, "height": 850})
+                if width <= 650:
+                    expect(browse_button).to_be_visible()
+                else:
+                    expect(browse_button).to_be_hidden()
                 layout = page.locator(".binding, .binding > *").evaluate_all(
                     "nodes => nodes.map(node => node.getBoundingClientRect().toJSON())")
                 assert layout == header_layouts.setdefault(width, layout), (path, width, layout, header_layouts[width])
+                if width <= 650:
+                    browse_button.click()
+                    tools = page.locator("#browse-tools")
+                    if not tools.evaluate("e => e.open"):
+                        tools.locator("summary").first.click()
+                    expect(settings).to_be_visible()
                 assert settings.evaluate("""(button) => {
                     const bounds = button.getBoundingClientRect();
                     const text = new Range();
@@ -838,6 +909,8 @@ with sync_playwright() as pw:
                     return [...text.getClientRects()].every((rect) => rect.left >= bounds.left && rect.right <= bounds.right + 1)
                         && bounds.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
                 }"""), (path, width)
+                if width <= 650:
+                    page.locator("#browse-dialog").get_by_role("button", name="Close", exact=True).click()
             assert settings.evaluate("""(button) => {
                 const range = new Range();
                 range.selectNodeContents(button);
