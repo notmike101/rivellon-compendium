@@ -121,9 +121,10 @@ function checkCombat(replay, check) {
     for (const amount of [-111, -5, -1, 0, 1, 5, 33, 74, 111]) {
         for (const guardian of [true, false]) {
             for (const scale of guardian ? [1, 25, 50, 75] : [0.5, 1, 1.5]) {
-                const moved = redirectedAmount(amount, scale, guardian) || 0;
+                const moved = redirectedAmount(amount, scale, guardian);
 
-                check('transfer', [amount, scale, guardian], replay.transfer(amount, scale, guardian), [guardian ? amount - moved : amount, moved]);
+                check('transfer', [amount, scale, guardian], replay.transfer(amount, scale, guardian),
+                    [guardian ? amount - moved : amount, moved === 0 ? 0 : moved]);
             }
         }
     }

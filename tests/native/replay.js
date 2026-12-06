@@ -297,7 +297,13 @@ export async function createReplay(image, build) {
         write(item + 0x14, words(kind));
         write(stats + 0x1_DC, words(physical, magic));
         run(armourStart, armourEnd, 50);
-        const [physicalLost, magicLost, vitality] = ['XMM6', 'XMM7', classic ? 'XMM9' : 'XMM8'].map((reg) => Math.trunc(getFloat(reg)) || 0);
+        const [physicalLost, magicLost, vitality] = ['XMM6', 'XMM7', classic ? 'XMM9' : 'XMM8'].map((reg) => {
+            const amount = Math.trunc(getFloat(reg));
+
+            assert.ok(Number.isFinite(amount), `Non-finite target damage in ${reg}: ${amount}`);
+
+            return amount === 0 ? 0 : amount;
+        });
 
         return { damage, absorbed: physicalLost + magicLost, vitality, healing: 0 };
     }
