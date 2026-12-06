@@ -38,6 +38,21 @@ for recipe in records:
 assert metadata["Classic"]["SCROLL_Haste"]["skills"][0]["name"] == "Haste"
 assert metadata["Definitive Edition"]["LOOT_Rune_Thunder_Small"]["groups"]["Socketed in armour"] == ["+5% Air resistance"]
 catalog = json.loads((ROOT / "public/data/catalog.json").read_text(encoding="utf8"))
+for edition, variants in catalog.items():
+    for item in variants.values():
+        if item.get("sprite"):
+            assert item["sprite"] == icon_maps[edition][item["iconKey"].lower()]
+    assert "sprite" not in variants["Gen_Container_Indestructible"]
+for recipe in records:
+    if not recipe["results"] and recipe.get("sprite"):
+        assert recipe["sprite"] == icon_maps[recipe["edition"]][recipe["iconKey"].lower()]
+coatings = [r for r in records if not r["results"] and r["notes"].startswith(
+    ("Equipment effect: Weapon Crafting Damage Poison.", "Equipment effect: Weapon Crafting Damage Fire.")
+)]
+assert coatings and all(r.get("iconKey") != r.get("previewIconKey") for r in coatings)
+axes = {r["edition"]: r for r in coatings if r["id"] == "Poison_Axe"}
+assert axes["Definitive Edition"]["iconKey"] == "Item_WPN_Human_Normal_Axe_A"
+assert axes["Classic"]["iconExample"] in axes["Classic"]["ingredients"][1]["alternatives"]
 de = [r for r in records if r["edition"] == "Definitive Edition"]
 de_items = catalog["Definitive Edition"]
 assert all(key in metadata[edition] for edition, entries in catalog.items() for key in entries)
@@ -99,6 +114,11 @@ with sync_playwright() as pw:
     expect(entries.first.locator("h3")).to_have_text("Toy Barrel")
     expect(entries.get_by_role("heading", name="Toy Crossbow", exact=True)).to_have_count(1)
     expect(entries.get_by_role("heading", name="Acid Spores Skillbook", exact=True)).to_have_count(0)
+    search.fill("Poisoned Axe")
+    expect(entries.first.get_by_role("heading", name="Poisoned Axe", exact=True)).to_be_visible()
+    assert entries.first.locator(".tile").evaluate("element => element.style.backgroundPosition") == (
+        f"{-axes['Definitive Edition']['sprite'][1]}px {-axes['Definitive Edition']['sprite'][2]}px"
+    )
     search.fill("First Aid")
     expect(entries.first.locator("h3")).to_have_text("First Aid Skillbook")
     search.fill("Toyseller Sanders")

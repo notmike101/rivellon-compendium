@@ -105,6 +105,7 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
         if stat and key != stat:
             record["stat"] = stat
         if icon and (sprite := sprites.get(icon.lower())):
+            record["iconKey"] = icon
             record["sprite"] = sprite
         records[key] = record
         return record
@@ -148,6 +149,7 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
             record = register(i["id"], lookup.stats_modules.get(i["id"], ""))
             record["name"] = i["name"]
             if i.get("sprite"):
+                record["iconKey"] = i["iconKey"]
                 record["sprite"] = i["sprite"]
         for ingredient in r["ingredients"]:
             key = ingredient["id"]

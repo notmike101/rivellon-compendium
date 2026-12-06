@@ -292,6 +292,10 @@ function methodDetails(r, options) {
         source.append(node('p', `Script · ${r.scriptedEffect.source}`));
     }
 
+    if (r.iconExample) {
+        source.append(node('p', `Illustrated example · ${r.iconExample}`));
+    }
+
     if (options.length && r.name !== r.results[0].name) {
         source.append(node('p', `Game preview · ${r.name}`));
     }

@@ -236,12 +236,13 @@ def resolver(dataDir):
             if key and icon:
                 icons[key] = icon
         if row.get("Stats"):
-            by_stat.setdefault(row["Stats"], guid)
+            by_stat.setdefault(row["Stats"], []).append(guid)
 
     for key in stats.keys() | by_stat.keys():
         root, group, _ = stats.get(key, (None, None, None))
         group_root, _ = groups.get(group or key, (None, None))
-        template = templates.get(root) or templates.get(group_root) or templates.get(by_stat.get(key))
+        candidates = by_stat.get(key, ())
+        template = templates.get(root) or templates.get(group_root) or (templates[candidates[0]] if candidates else None)
         seen_templates = set()
         while template and template["MapKey"] not in seen_templates:
             seen_templates.add(template["MapKey"])
@@ -256,15 +257,24 @@ def resolver(dataDir):
             seen.add(current)
             root, group, parent = stats.get(current, (None, None, None))
             group_root, name_group = groups.get(group or current, (None, None))
-            guid = next((candidate for candidate in (root, group_root, by_stat.get(current)) if candidate in templates), None)
+            explicit = next((candidate for candidate in (root, group_root) if candidate in templates), None)
+            candidates = by_stat.get(current, ())
+            guid = explicit or (candidates[0] if candidates else None)
             label = group_names.get(name_group)
             display = translated.get(current) or group_text.get(label) or label or names.get(guid)
             if display:
                 names[key] = display
-            if guid in icons:
-                icons[key] = icons[guid]
+            if explicit in icons:
+                icons[key] = icons[explicit]
             elif icon := group_icons.get(group or current):
                 icons.setdefault(key, icon)
+            elif not explicit and candidates:
+                related = [candidate for candidate in candidates if candidate in icons
+                           and templates[candidate]["Module"] not in ("GameMaster", "DOS2_Arena")]
+                matches = [candidate for candidate in related if names.get(candidate) == display]
+                candidate_icons = {icons[candidate] for candidate in matches or related}
+                if len(candidate_icons) == 1:
+                    icons[key] = next(iter(candidate_icons))
             if display:
                 break
             current = parent

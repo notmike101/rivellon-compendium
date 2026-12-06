@@ -60,7 +60,7 @@ def supporting_tables(files, lookup):
             category, ancestor = category_rows[ancestor]
             if category is not None:
                 for value in filter(None, re.split('[;,]', category)):
-                    categories[value.strip()].add(lookup(key))
+                    categories[value.strip()].add(key)
                 break
     for member, pak in files.items():
         if member.endswith('/ItemComboProperties.txt'):
@@ -71,7 +71,7 @@ def supporting_tables(files, lookup):
                 elif kind == 'ItemComboPropertyEntry':
                     obj = data['ObjectID']
                     if data['Type'] == 'Category':
-                        properties[prop].update(categories[obj] or {previews.get(obj, humanize(obj))})
+                        properties[prop].update({lookup(item) for item in categories[obj]} or {previews.get(obj, humanize(obj))})
                     else:
                         properties[prop].add(lookup(obj))
     return categories, properties, previews
@@ -92,6 +92,28 @@ def parse_combinations(text):
     return recipes, outcomes
 
 
+def effect_icon(affected, modifiers, preview_icon, lookup, categories, sprites):
+    """Use the game's weapon category art for coatings, and preserve authored effect previews elsewhere."""
+    weapon_coating = any(modifier.startswith("Boost_Weapon_Crafting_Damage_") for modifier in modifiers)
+    if weapon_coating:
+        for ingredient in affected:
+            icon = lookup.icon(ingredient)
+            if icon and icon.lower() in sprites:
+                return icon, None
+            for example in sorted(categories.get(ingredient, ())):
+                icon = lookup.icon(example)
+                if icon and icon.lower() in sprites:
+                    return icon, lookup(example)
+        return None, None
+    if preview_icon:
+        return preview_icon, None
+    for ingredient in affected:
+        icon = lookup.icon(ingredient)
+        if icon and icon.lower() in sprites:
+            return icon, None
+    return None, None
+
+
 def make_recipe(key, fields, variants, lookup, tables, sprites, module):
     categories, properties, previews = tables
     ingredients = []
@@ -103,12 +125,12 @@ def make_recipe(key, fields, variants, lookup, tables, sprites, module):
         label = lookup(obj) if kind == 'Object' else previews.get(obj, humanize(obj))
         rarity = fields.get(f'ItemRarity {i}', '')
         item = {'id': obj, 'name': f'{rarity} {label}'.strip(), 'action': ACTIONS[fields[f'Transform {i}']]}
-        options = categories[obj] if kind == 'Category' else properties[obj] if kind == 'Property' else ()
+        options = {lookup(option) for option in categories[obj]} if kind == 'Category' else properties[obj] if kind == 'Property' else ()
         if options:
             item['alternatives'] = sorted(options)
         ingredients.append(item)
-    notes, results = [], []
-    title = sprite = None
+    notes, results, modifiers = [], [], []
+    title = preview_icon = None
     affected = [i['id'] for i in ingredients if i['action'] in ('Enhanced', 'Poisoned', 'Leveled up', 'Transformed')]
     for n, result in sorted(variants):
         for i in (1, 2):
@@ -120,15 +142,11 @@ def make_recipe(key, fields, variants, lookup, tables, sprites, module):
                 results.append(item)
         preview = result.get('PreviewStatsID')
         title = title or result.get('PreviewTooltip', '').strip('|') or (lookup(preview) if preview else None)
-        icon_lookup = getattr(lookup, 'icon', lambda _: None)
-        for candidate in (result.get('PreviewIcon'), icon_lookup(preview or '')):
-            sprite = sprite or sprites.get((candidate or '').lower())
-        if result.get('Boost 1'):
-            notes.append('Equipment effect: ' + humanize(result['Boost 1'].removeprefix('Boost_')).strip() + '.')
-    if not results and not sprite:
-        # In-place recipes use the game's icon for the affected item or category.
-        target = next(iter(affected), ingredients[0]['id'])
-        sprite = sprites.get((lookup.icon(target) or '').lower())
+        preview_icon = preview_icon or next((icon for icon in (result.get('PreviewIcon'), lookup.icon(preview or ''))
+                                             if icon and icon.lower() in sprites), None)
+        if modifier := result.get('Boost 1'):
+            modifiers.append(modifier)
+            notes.append('Equipment effect: ' + humanize(modifier.removeprefix('Boost_')).strip() + '.')
     if len(variants) > 1:
         notes.append(f'The game lists {len(variants)} possible outcomes.')
     if not results and not notes:
@@ -140,11 +158,20 @@ def make_recipe(key, fields, variants, lookup, tables, sprites, module):
     category = fields.get('RecipeCategory')
     if not category or category == 'None':
         category = 'Equipment upgrades' if module == 'CMP_LevelUpEquipment' else 'Other combinations'
-    return dict(id=key, name=title, category=category, ingredients=ingredients, results=results, notes=' '.join(notes),
-                station=previews.get(fields.get('CraftingStation'), humanize(fields.get('CraftingStation',''))), sprite=sprite)
+    recipe = dict(id=key, name=title, category=category, ingredients=ingredients, results=results, notes=' '.join(notes),
+                  station=previews.get(fields.get('CraftingStation'), humanize(fields.get('CraftingStation',''))), sprite=None)
+    if not results:
+        icon, example = effect_icon(affected, modifiers, preview_icon, lookup, categories, sprites)
+        if icon:
+            recipe.update(sprite=sprites[icon.lower()], iconKey=icon)
+        if example:
+            recipe["iconExample"] = example
+        if preview_icon and preview_icon != icon:
+            recipe["previewIconKey"] = preview_icon
+    return recipe
 
 
-def legacy_recipes(text, lookup, sprites):
+def legacy_recipes(text, lookup):
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith('//'):
             continue
@@ -156,7 +183,7 @@ def legacy_recipes(text, lookup, sprites):
         outputs = [dict(id=x, name=lookup(x), amount=1) for x in params.split(',')[:2] if x!='0']
         yield dict(id='legacy_'+a+'_'+b, name=outputs[0]['name'] if outputs else ' + '.join(i['name'] for i in ingredients),
                    category='Legacy combinations', ingredients=ingredients, results=outputs, station='',
-                   sprite=sprites.get((lookup.icon(b) or '').lower()) if not outputs else None,
+                   sprite=None,
                    notes='From the legacy Classic table. Availability in play is unverified. Transform code: ' + action + '.')
 
 
@@ -198,7 +225,7 @@ def build(root):
                 records = [make_recipe(k,v,variants[k],lookup,tables,sprites,module) for k,v in recipes.items()]
                 assert len(records) == text.count('new ItemCombination "')
             else:
-                records = list(legacy_recipes(text, lookup, sprites))
+                records = list(legacy_recipes(text, lookup))
                 scope = 'Legacy definition'
             for row in records:
                 for item in row['results']:
