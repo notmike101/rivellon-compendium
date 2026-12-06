@@ -242,6 +242,15 @@ with sync_playwright() as pw:
     expect(haste).to_contain_text("1 AP to use")
     expect(haste).to_contain_text("an additional 1 AP per turn")
     expect(haste).to_contain_text("Applies Hasted for 2 turns")
+    expect(haste.get_by_role("heading", name="Crafting methods")).to_be_visible()
+    return_to_index()
+    search.fill("Necrofire Infusion Scroll")
+    infusion = open_item("Necrofire Infusion Scroll")
+    expect(infusion).to_contain_text("No crafting recipe is recorded for this scroll")
+    expect(infusion.locator(".dossier-records .recipe")).to_have_count(0)
+    infusion.get_by_role("link", name="Necrofire Infusion Skillbook", exact=True).click()
+    expect(detail.get_by_role("heading", name="Necrofire Infusion Skillbook", exact=True, level=2)).to_be_focused()
+    expect(detail.locator(".dossier-records .recipe")).to_have_count(3)
     return_to_index()
     spell_examples = {
         "Grasp of the Starved Skillbook": ["blood surfaces and clouds", "2 AP", "2 Source",

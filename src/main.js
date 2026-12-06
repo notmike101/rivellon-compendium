@@ -1,6 +1,6 @@
 import './styles.css';
 import './view/scrollbar.js';
-import { chapters, craftingUses, currentIndex, recipeInChapter, symbols } from './catalog/index.js';
+import { chapters, craftingUses, currentIndex, recipeInChapter, relatedSkillbooks, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
 import { dataError, searchText } from './data.js';
 import { art, button, el, itemUrl, node } from './dom.js';
@@ -164,7 +164,11 @@ function render() {
 
         if (group) {
             document.title = `${group.name} · The Rivellon Compendium`;
-            const page = itemPage(group, craftingUses(group, gameEdition, legacy), gameEdition);
+            const page = itemPage(group, {
+                uses: craftingUses(group, gameEdition, legacy),
+                skillbooks: relatedSkillbooks(group, groups),
+                edition: gameEdition,
+            });
 
             scroll.replaceChildren(page);
             el('item-sections').replaceChildren(...[...page.querySelectorAll('[data-item-section]')].map((heading) =>

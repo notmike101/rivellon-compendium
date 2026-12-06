@@ -1,4 +1,4 @@
-import { catalog, records, searchText } from '../data.js';
+import { catalog, itemInfo, records, searchText } from '../data.js';
 import { collator } from '../dom.js';
 import { disabledAddons } from '../filters.js';
 import { indexAcquisition, tableRoutes } from './sources.js';
@@ -230,6 +230,32 @@ function craftingUses(group, edition, legacy) {
 }
 
 /**
+ * Find craftable books teaching the exact skill of a scroll without a recipe.
+ *
+ * @param {object} scroll - Scroll entry to match.
+ * @param {object[]} groups - Catalog entries for the active editions and add-ons.
+ * @returns {object[]} Craftable skillbook entries, using the same skill and edition.
+ */
+function relatedSkillbooks(scroll, groups) {
+    if (scroll.craftable || !scroll.categories.includes('Scrolls')) {
+        return [];
+    }
+
+    const skills = new Set(scroll.items.flatMap((item) =>
+        (itemInfo[item.edition]?.[item.id]?.skills || []).filter((skill) => skill.kind === 'Casts skill' && skill.id)
+            .map((skill) => `${item.edition}|${skill.id}`)));
+
+    if (!skills.size) {
+        return [];
+    }
+
+    return groups.filter((group) => group.categories.includes('Skillbooks') && group.recipes.some((recipe) =>
+        recipe.results.some((output) => output.name === group.name
+            && itemInfo[recipe.edition]?.[output.id]?.skills?.some((skill) =>
+                skill.kind === 'Teaches skill' && skills.has(`${recipe.edition}|${skill.id}`)))));
+}
+
+/**
  * Reuse the combined index until an edition, source, or equipment filter changes.
  *
  * @param {string} edition - Game edition, or an empty string when both are active.
@@ -257,4 +283,4 @@ function currentIndex(edition, acquisition, region, gear, chapter, legacy) {
     return indexedGroups;
 }
 
-export { chapters, resultItem, recipeInChapter, symbols, currentIndex, craftingUses, ingredientItem };
+export { chapters, resultItem, recipeInChapter, symbols, currentIndex, craftingUses, ingredientItem, relatedSkillbooks };

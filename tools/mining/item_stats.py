@@ -320,6 +320,7 @@ def item_details(rows, files, lookup, sprites, catalog, virtual):
             relation = "Grants skill" if equipment else "Teaches skill" if kind_label=="Skillbook" else "Casts skill"
             skill_info = describe_skill(skill, entries, strings, sprites, relation, f)
             if skill_info["name"]:
+                skill_info["id"] = key_skill
                 skills.append(skill_info)
         if skills:
             info["skills"] = skills

@@ -171,11 +171,13 @@ function usesSection(uses, edition) {
  * Render a full item page, with properties, variant details, methods, and acquisition.
  *
  * @param {object} group - Named item group with full edition data.
- * @param {object[]} uses - Other products and combinations that use the item.
- * @param {string} edition - Current catalog edition.
+ * @param {object} options - Related entries and the current edition.
+ * @param {object[]} options.uses - Other products and combinations that use the item.
+ * @param {object[]} options.skillbooks - Craftable books that teach the same skill.
+ * @param {string} options.edition - Current catalog edition.
  * @returns {HTMLElement} Item dossier.
  */
-function itemPage(group, uses, edition) {
+function itemPage(group, { uses, skillbooks, edition }) {
     const page = node('article', null, 'item-dossier');
     const title = node('header', null, 'dossier-heading');
     const heading = node('div');
@@ -215,6 +217,35 @@ function itemPage(group, uses, edition) {
         const methods = group.recipes.map((recipe) => method(recipe, group.name));
 
         section.append(sectionHeading('Crafting methods'), ...methods);
+        records.append(section);
+    } else if (group.categories.includes('Scrolls')) {
+        const section = node('section', null, 'item-page-section');
+
+        section.append(sectionHeading('Crafting'), node('p', 'No crafting recipe is recorded for this scroll in the selected content.'));
+
+        if (skillbooks.length) {
+            const list = node('ul', null, 'item-use-list');
+
+            for (const book of skillbooks) {
+                const row = node('li');
+                const link = itemLink(book.name, edition);
+                const bookPreview = preview(book);
+
+                link.append(art(bookPreview.sprite, true), node('span', book.name));
+
+                if (bookPreview.representative) {
+                    const { item, edition: bookEdition } = bookPreview.representative;
+
+                    inspectable(link, item, bookEdition, { variant: outputLabel(item) });
+                }
+
+                row.append(link);
+                list.append(row);
+            }
+
+            section.append(node('p', 'Craftable skillbooks that teach the same spell'), list);
+        }
+
         records.append(section);
     }
 
