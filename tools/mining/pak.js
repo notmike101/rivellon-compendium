@@ -42,6 +42,63 @@ function readRange(file, offset, size, end) {
 }
 
 /**
+ * Walk the block without copying bytes to validate its termination and output size.
+ *
+ * @param {Buffer} block - Compressed LZ4 block.
+ * @returns {number} Uncompressed size.
+ */
+function lz4OutputSize(block) {
+    let cursor = 0;
+    let size = 0;
+    let lastMatchStart = -1;
+
+    /**
+     * Read the full length represented by one token nibble and its extensions.
+     *
+     * @param {number} length - Length from the token.
+     * @returns {number} Length including any extension bytes.
+     */
+    function readLength(length) {
+        if (length === 15) {
+            let extra;
+
+            do {
+                extra = block.readUInt8(cursor++);
+                length += extra;
+            } while (extra === 255);
+        }
+
+        return length;
+    }
+
+    while (cursor < block.length) {
+        const token = block[cursor++];
+        const literals = readLength(token >>> 4);
+
+        cursor += literals;
+        size += literals;
+
+        if (cursor === block.length) {
+            if (lastMatchStart !== -1 && (literals < 5 || size - lastMatchStart < 12)) {
+                throw new Error('Invalid final literals or last match position');
+            }
+
+            return size;
+        }
+
+        if (cursor + 2 > block.length) {
+            throw new Error('Truncated literal run or match offset');
+        }
+
+        cursor += 2;
+        lastMatchStart = size;
+        size += 4 + readLength(token & 15);
+    }
+
+    throw new Error('Missing final literal sequence');
+}
+
+/**
  * Decode a compressed range with an exact output size.
  *
  * @param {Buffer} stored - Compressed bytes.
@@ -57,13 +114,13 @@ function decode(stored, size, codec) {
         if (codec === 1) {
             bytes = inflateSync(stored, { maxOutputLength: Math.max(1, size) });
         } else {
-            // Each LZ4 length extension byte adds at most 255 decoded bytes.
-            if (stored.length === 0 || size > stored.length * 255) {
-                throw new Error('Impossible block size');
+            const blockSize = lz4OutputSize(stored);
+
+            if (blockSize !== size) {
+                throw new Error(`Block size is ${blockSize}, expected ${size}`);
             }
 
-            // Leave one extra byte so a clamped decoder result still exposes overflow.
-            const output = decompressBlock(stored, size + 1);
+            const output = decompressBlock(stored, size);
 
             bytes = Buffer.from(output.buffer, output.byteOffset, output.byteLength);
         }

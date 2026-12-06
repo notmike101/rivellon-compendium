@@ -174,6 +174,28 @@ test('rejects an invalid LZ4 match offset', () => {
     expect(() => openPak(path).read('bad.txt')).toThrow(/game\.pak.*bad\.txt.*lz4/i);
 });
 
+test.each([
+    ['ends immediately after a match', '48616263640400', 16],
+    ['ends with fewer than five literals', '48616263640400407461696c', 20],
+    ['starts its last match fewer than twelve bytes from the end', '40616263640400507461696c21', 13],
+])('rejects a raw LZ4 member that %s', (_description, hex, size) => {
+    const path = fixture('Game.pak', 0, [['bad.txt', Buffer.from(hex, 'hex'), size, 2]]);
+
+    expect(() => openPak(path).read('bad.txt')).toThrow(/game\.pak.*bad\.txt.*lz4.*(final|last)/i);
+});
+
+test('rejects an LZ4 directory that ends immediately after a match', () => {
+    const path = fixture('Game.pak', 0, [['x', Buffer.alloc(0), 0, 0]]);
+    const footer = readFileSync(path).subarray(-40);
+    // One 280-byte directory entry, encoded as two literals and a 278-byte match.
+    const directory = Buffer.from('010000002f78000100ff04', 'hex');
+
+    footer.writeUInt32LE(directory.length, 8);
+    writeFileSync(path, Buffer.concat([directory, footer]));
+
+    expect(() => openPak(path)).toThrow(/game\.pak.*directory.*lz4.*final/i);
+});
+
 test('discovers roots lexically and appends English while preserving equal priorities', () => {
     mkdirSync(join(root, 'Localization'));
 
