@@ -2,7 +2,7 @@ import { resultItem } from '../catalog/index.js';
 import { itemInfo } from '../data.js';
 import { art, itemLink, node, onOpen } from '../dom.js';
 import { acquisitionDetails } from './acquisition.js';
-import { appendProperties } from './inspector.js';
+import { appendProperties, inspectable } from './inspector.js';
 import { method, outputLabel, variantLabel } from './recipe.js';
 
 /**
@@ -91,9 +91,14 @@ function variantDetails(variants) {
     for (const item of variants) {
         const itemData = itemInfo[item.edition]?.[item.id] || {};
         const detail = node('details', null, 'method');
-        const parts = [outputLabel(item), itemData.type, item.edition, item.addon].filter(Boolean);
-        const summary = node('summary', parts.join(' · '));
+        const variant = outputLabel(item);
+        const parts = [variant, itemData.type, item.edition, item.addon].filter(Boolean);
+        const summary = node('summary');
+        const label = node('span', parts.join(' · '));
+        const icon = art(item.sprite, true);
 
+        summary.append(icon, label);
+        inspectable(summary, item, item.edition, { icon, label, variant });
         detail.append(summary);
         onOpen(detail, () => {
             const panel = node('div', null, 'item-properties');
@@ -143,6 +148,11 @@ function usesSection(uses, edition) {
         const link = itemLink(use.name, edition);
 
         link.append(art(use.sprite, true), node('span', use.name));
+
+        if (use.item) {
+            inspectable(link, use.item, use.item.edition, { variant: outputLabel(use.item) });
+        }
+
         row.append(link);
 
         if (use.effect) {

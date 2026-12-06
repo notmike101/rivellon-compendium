@@ -214,10 +214,13 @@ function craftingUses(group, edition, legacy) {
             }
 
             const previous = uses.get(output.name);
+            const item = recipe.results.length ? resultItem(recipe, output) : ingredientItem(recipe.edition, output.name);
+            const preview = previous?.item && (!item || (!previous.effect && previous.item.sprite)) ? previous.item : item;
 
             uses.set(output.name, {
                 name: output.name,
-                sprite: previous?.sprite || output.sprite || resultItem(recipe, output)?.sprite,
+                sprite: preview?.sprite || previous?.sprite || output.sprite,
+                item: preview,
                 effect: !recipe.results.length && (previous?.effect ?? true),
             });
         }

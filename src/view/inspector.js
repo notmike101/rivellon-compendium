@@ -3,7 +3,7 @@ import { art, el, node } from '../dom.js';
 
 const inspector = el('item-inspector');
 let inspected = null;
-let inspectedIcon = null;
+let inspectedBounds = null;
 let pinned = false;
 let dismissTimer;
 
@@ -14,7 +14,7 @@ function closeInspector() {
     clearTimeout(dismissTimer);
     inspected?.removeAttribute('aria-describedby');
     inspected = null;
-    inspectedIcon = null;
+    inspectedBounds = null;
     pinned = false;
     inspector.hidden = true;
 }
@@ -29,11 +29,10 @@ function moveInspector() {
         return;
     }
 
-    const name = inspected.getBoundingClientRect();
-    const icon = inspectedIcon?.getBoundingClientRect() || name;
+    const boxes = inspectedBounds.map((element) => element.getBoundingClientRect());
     const bounds = {
-        left: Math.min(name.left, icon.left), right: Math.max(name.right, icon.right),
-        top: Math.min(name.top, icon.top), bottom: Math.max(name.bottom, icon.bottom),
+        left: Math.min(...boxes.map((box) => box.left)), right: Math.max(...boxes.map((box) => box.right)),
+        top: Math.min(...boxes.map((box) => box.top)), bottom: Math.max(...boxes.map((box) => box.bottom)),
     };
     const pane = el('item-page').hidden ? el('index-scroll') : el('item-page-scroll');
     const viewport = pane.getBoundingClientRect();
@@ -227,10 +226,9 @@ function appendProperties(container, info) {
  * @param {object} item - Catalog item or crafted variant being inspected.
  * @param {object} info - Mined item properties and skill metadata.
  * @param {string} variant - Readable item variant qualifier.
- * @param {boolean} differentVariants - Whether distinct variants share the same name.
- * @param {HTMLElement|undefined} icon - Optional second hover target.
+ * @param {HTMLElement[]} areas - Name and icon elements used to position the tooltip.
  */
-function showInspector(target, item, info, variant, differentVariants, icon) {
+function showInspector(target, item, info, variant, areas) {
     clearTimeout(dismissTimer);
 
     if (inspected === target) {
@@ -239,7 +237,7 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
 
     closeInspector();
     inspected = target;
-    inspectedIcon = icon;
+    inspectedBounds = areas;
     inspected.setAttribute('aria-describedby', inspector.id);
     const heading = node('header', null, 'inspect-heading');
     const title = node('div');
@@ -250,39 +248,37 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
     appendProperties(inspector, info);
     inspector.prepend(heading);
 
-    if (differentVariants) {
-        inspector.append(node('p', 'Inspect a recipe result or an item variant for its exact properties.', 'inspect-note inspect-variant-note'));
-    }
-
     inspector.hidden = false;
     inspector.scrollTop = 0;
     moveInspector();
 }
 
 /**
- * Bind item inspection to the name, icon, keyboard focus, and taps.
+ * Bind item inspection to the name, icon, and keyboard focus.
  *
- * @param {HTMLElement} target - Focusable name that owns the tooltip.
+ * @param {HTMLElement} target - Name or control that owns the tooltip.
  * @param {object} item - Catalog item or crafted variant being inspected.
  * @param {string} edition - Game edition, or an empty string when both are active.
  * @param {object} [options] - Optional icon and variant display settings.
  * @param {HTMLElement} [options.icon] - Item icon to use as a second hover target.
+ * @param {HTMLElement} [options.label] - Limit hover and placement to this part of the target.
  * @param {string} [options.variant] - Readable variant label.
- * @param {boolean} [options.differentVariants] - Whether distinct variants share the same name.
  */
 function inspectable(target, item, edition, options = {}) {
-    const { icon, variant = '', differentVariants = false } = options;
+    const { icon, label = target, variant = '' } = options;
     const info = itemInfo[edition]?.[item.id];
 
     if (!info) {
         return;
     }
 
+    const areas = icon ? [label, icon] : [label];
+
     /**
      * Open the tooltip for this exact item variant.
      */
     const show = () => {
-        showInspector(target, item, info, variant, differentVariants, icon);
+        showInspector(target, item, info, variant, areas);
     };
 
     /**
@@ -296,7 +292,7 @@ function inspectable(target, item, edition, options = {}) {
         }
     };
 
-    for (const area of icon ? [target, icon] : [target]) {
+    for (const area of areas) {
         area.addEventListener('pointerenter', (event) => {
             if (event.pointerType === 'mouse' && (!pinned || inspected === target)) {
                 show();
@@ -315,14 +311,17 @@ function inspectable(target, item, edition, options = {}) {
         }
     });
     target.addEventListener('blur', hideSoon);
-    target.addEventListener('click', () => {
-        if (inspected === target && pinned) {
-            closeInspector();
-        } else {
-            show();
-            pinned = true;
-        }
-    });
+
+    if (target instanceof HTMLButtonElement) {
+        target.addEventListener('click', () => {
+            if (inspected === target && pinned) {
+                closeInspector();
+            } else {
+                show();
+                pinned = true;
+            }
+        });
+    }
 }
 
 inspector.addEventListener('pointerenter', () => clearTimeout(dismissTimer));

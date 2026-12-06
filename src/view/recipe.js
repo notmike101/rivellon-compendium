@@ -136,6 +136,7 @@ function ingredientLabel(item, label) {
     const link = itemLink(item.name, item.edition, null, 'method-item-name ingredient-link');
 
     link.append(art(item.sprite, true), node('span', label));
+    inspectable(link, item, item.edition, { variant: outputLabel(item) });
 
     return link;
 }
