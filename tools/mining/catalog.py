@@ -3,10 +3,7 @@ from collections import defaultdict
 import re
 
 from item_stats import ITEM_TYPES, inherited, label, read_stats
-
-
-def campaign_module(module):
-    return module in ("Shared", "Shared_DOS", "ArmorSets") or module.startswith(("DivinityOrigins_", "AS_", "CMP_"))
+from names import campaign_module
 
 
 ARMOUR_SLOTS = {
@@ -37,6 +34,8 @@ def choose_category(key, kind, fields, template, recipe_category, material, name
     if fields.get("RuneLevel") or recipe_category == "Runes":
         return "Runes"
     is_food = fields.get("IsFood") == "Yes" or fields.get("StackId") == "Food"
+    if key == "Quest_BlackRoseElixir" and kind == "Potion":
+        return "Potions"
     if bucket == "Keys" or ((template.get("StoryItem") or identifier.startswith(("quest_", "puz_"))) and not is_food):
         return "Quest Items"
     if identifier.startswith(("tool_dye_", "book_paper", "item_paper")):
@@ -98,6 +97,11 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
         template = templates.get(key) or templates.get(f.get("RootTemplate"), {})
         category = choose_category(stat or key, kind, f, template, categories.get(key), (stat or key) in materials, name)
         record = dict(id=key, name=name if name != key else label(key), category=category)
+        if key in lookup.aliases:
+            labels = [alias for alias in lookup.aliases[key] if alias not in templates]
+            if labels:
+                record["aliases"] = labels
+            record["templateIds"] = [alias for alias in lookup.aliases[key] if alias in templates]
         if gear := equipment_type(kind, f):
             record["gear"] = gear
         if module.startswith(("AS_", "CMP_")):
@@ -110,7 +114,7 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
         records[key] = record
         return record
 
-    aliases = {}
+    aliases = {guid: key for key, values in lookup.aliases.items() for guid in values if guid in templates}
     pickup_stats = set()
     for guid, template in templates.items():
         module = template["Module"]

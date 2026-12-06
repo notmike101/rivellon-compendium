@@ -1,7 +1,10 @@
 import { catalog, records, searchText } from '../data.js';
 
+const ingredientAliases = new Map(catalog.filter((item) => item.aliases).map((item) => [`${item.edition}|${item.id}`, item.aliases]));
 const ingredientIndex = new Map(records.map((recipe) => [recipe,
-    searchText(recipe.ingredients.flatMap((ingredient) => [ingredient.name, ...(ingredient.alternatives || [])]).join(' ')),
+    searchText(recipe.ingredients.flatMap((ingredient) => [
+        ingredient.name, ...(ingredient.alternatives || []), ...(ingredientAliases.get(`${recipe.edition}|${ingredient.id}`) || []),
+    ]).join(' ')),
 ]));
 
 let wordsByLength;
@@ -30,6 +33,10 @@ function spellingWords() {
 
     for (const item of catalog) {
         add(searchText(item.name));
+
+        for (const alias of item.aliases || []) {
+            add(searchText(alias));
+        }
     }
 
     for (const ingredients of ingredientIndex.values()) {
@@ -140,19 +147,22 @@ function matchingGroups(groups, terms, spellings = []) {
     const matches = [];
 
     for (const group of groups) {
-        const nameMatches = terms.map((term, i) => group.nameText.includes(term) || Boolean(spellings[i]?.test(group.nameText)));
+        const nameMatches = terms.map((term, i) => group.nameText.includes(term) || Boolean(spellings[i]?.test(group.nameText))
+            || group.aliasText.some((alias) => alias.includes(term) || spellings[i]?.test(alias)));
         const missing = matchers.filter((_, i) => !nameMatches[i]);
         const recipes = missing.length ? group.recipes.filter((r) => missing.every((has) => has(ingredientIndex.get(r)))) : group.recipes;
 
         if (!missing.length || recipes.length) {
-            let nameRank = 3;
+            let nameRank = 4;
 
             if (group.nameText === phrase) {
                 nameRank = 0;
-            } else if (group.nameText.startsWith(phrase)) {
+            } else if (group.aliasText.includes(phrase)) {
                 nameRank = 1;
-            } else if (nameMatches.every(Boolean)) {
+            } else if (group.nameText.startsWith(phrase)) {
                 nameRank = 2;
+            } else if (nameMatches.every(Boolean)) {
+                nameRank = 3;
             }
 
             matches.push({ group, recipes, nameRank });

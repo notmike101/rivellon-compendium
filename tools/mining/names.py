@@ -142,7 +142,7 @@ def _records(blob):
 
 
 class _Lookup:
-    def __init__(self, names, icons, descriptions, use_skills, english, templates, stats_modules):
+    def __init__(self, names, icons, descriptions, use_skills, english, templates, stats_modules, aliases):
         self.names = names
         self.icons = icons
         self.descriptions = descriptions
@@ -150,12 +150,17 @@ class _Lookup:
         self.english = english
         self.templates = templates
         self.stats_modules = stats_modules
+        self.aliases = aliases
 
     def __call__(self, identifier):
         return self.names.get(identifier, identifier)
 
     def icon(self, identifier):
         return self.icons.get(identifier)
+
+
+def campaign_module(module):
+    return module in ("Shared", "Shared_DOS", "ArmorSets") or module.startswith(("DivinityOrigins_", "AS_", "CMP_"))
 
 
 def resolver(dataDir):
@@ -302,7 +307,50 @@ def resolver(dataDir):
         names.setdefault("CAS01_Pearl", "Pearl (crafting reference)")
     if stats_modules.get("QUEST_Herbmix") == "GameMaster":
         names.setdefault("QUEST_Herbmix", "Herbmix (legacy reference)")
-    return _Lookup(names, icons, descriptions, use_skills, english, templates, stats_modules)
+    aliases = {}
+    for key, (root, group, _) in stats.items():
+        if not campaign_module(stats_modules[key]):
+            continue
+        candidates = [v for v in by_stat.get(key, ()) if campaign_module(templates[v]["Module"])]
+        if root in candidates and root in names:
+            chosen = root
+        else:
+            # Shared art and inherited equipment progression do not identify a specific item.
+            matched = [v for v in candidates if templates[v].get("Name") == key]
+            if not matched and (group in (key, "EMPTY") or (group or key) not in groups):
+                matched = candidates
+            if not matched or len({names.get(v) for v in matched}) != 1:
+                continue
+            chosen = matched[0]
+            row = templates[chosen]
+            visited = set()
+            while row and "CanBePickedUp" not in row and row["MapKey"] not in visited:
+                visited.add(row["MapKey"])
+                row = templates.get(row.get("TemplateID"))
+            if not row or not row.get("CanBePickedUp") or not templates[chosen].get("DisplayName"):
+                continue
+        display = names.get(chosen)
+        if not display or names.get(key) == display:
+            continue
+        old = names.get(key)
+        aliases[key] = sorted(v for v in candidates if names.get(v) == display)
+        if old and (root not in templates or root in candidates or old != names.get(root) or old == translated.get(key)):
+            aliases[key].insert(0, old)
+        names[key] = display
+        if chosen in icons:
+            icons[key] = icons[chosen]
+        row = templates[chosen]
+        seen = set()
+        descriptions.pop(key, None)
+        use_skills.pop(key, None)
+        while row and row["MapKey"] not in seen:
+            seen.add(row["MapKey"])
+            if row.get("Description"):
+                descriptions.setdefault(key, row["Description"])
+            if row.get("UseSkills"):
+                use_skills.setdefault(key, sorted(row["UseSkills"]))
+            row = templates.get(row.get("TemplateID"))
+    return _Lookup(names, icons, descriptions, use_skills, english, templates, stats_modules, aliases)
 
 
 if __name__ == "__main__":

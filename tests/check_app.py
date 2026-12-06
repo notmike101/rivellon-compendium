@@ -56,7 +56,7 @@ assert axes["Classic"]["iconExample"] in axes["Classic"]["ingredients"][1]["alte
 de = [r for r in records if r["edition"] == "Definitive Edition"]
 de_items = catalog["Definitive Edition"]
 assert all(key in metadata[edition] for edition, entries in catalog.items() for key in entries)
-assert len(de_items) > 2500
+assert len(de_items) + sum(len(i.get("templateIds", [])) for i in de_items.values()) > 2500
 assert "Stats_Burning" not in de_items and "Stats_Hasted" not in de_items
 assert de_items["TOOL_Dye_Black"]["category"] == "Materials"
 assert de_items["FUR_BoilingPot_A"]["category"] == "Tools & Containers"
@@ -99,6 +99,45 @@ with sync_playwright() as pw:
     expect(page.locator("#item-page-title")).to_have_text("Vulture Feather")
     expect(page.locator(".item-properties")).to_contain_text("Availability in play is unverified.")
     expect(page.locator(".dossier-heading .tile")).to_have_count(0)
+    # Exercise every mined alias through the same history navigation as item-page links.
+    for edition, variants in catalog.items():
+        routes = defaultdict(set)
+        direct = {item["name"] for item in variants.values()}
+        for key, item in variants.items():
+            for guid in item.get("templateIds", []):
+                assert guid not in variants
+                routes[guid].add(item["name"])
+            for alias in item.get("aliases", []):
+                routes[alias].add(item["name"])
+            if item.get("templateIds"):
+                routes[key].add(item["name"])
+        for name in routes.keys() & direct:
+            routes[name] = {name}
+        problems = page.evaluate("""([edition, cases]) => {
+            const failures = [];
+            for (const [name, expected] of cases) {
+                history.replaceState(null, '', '?' + new URLSearchParams({edition, item: name}));
+                window.dispatchEvent(new PopStateEvent('popstate'));
+                const title = document.querySelector('#item-page-title')?.textContent;
+                const links = [...document.querySelectorAll('#item-page-scroll a')].map(a => a.textContent);
+                if (expected.length === 1 ? title !== expected[0] : !expected.every(label => links.includes(label))) {
+                    failures.push([name, expected, title]);
+                }
+            }
+            return failures;
+        }""", [edition, [(name, sorted(expected)) for name, expected in routes.items()]])
+        assert not problems, problems
+    for edition in ("Definitive+Edition", "Classic"):
+        for name in ("Attar+of+the+Blood+Rose", "Blood+Rose+Elixir", "8c89072f-820b-46cb-83af-757b3d469c93"):
+            page.goto(f"{url.rstrip('/')}/?item={name}&edition={edition}")
+            expect(page.locator("#item-page-title")).to_have_text("Attar of the Blood Rose")
+            attar = page.locator("#item-page")
+            expect(attar.get_by_role("heading", name="Crafting methods")).to_be_visible()
+            expect(attar.get_by_role("link", name="Empty Potion Bottle")).to_be_visible()
+            expect(attar.get_by_role("link", name="Blood Rose", exact=True)).to_be_visible()
+            for attribute in ("Strength", "Finesse", "Intelligence", "Constitution", "Memory", "Wits"):
+                expect(attar.get_by_text(f"+1 {attribute}", exact=True)).to_be_visible()
+            expect(attar.get_by_text("Duration: No turn limit", exact=True)).to_be_visible()
     page.goto(url)
     expect(page.get_by_role("heading",name="The Rivellon Compendium",exact=True)).to_be_visible()
     expect(page).to_have_title("The Rivellon Compendium · Divinity: Original Sin II")
@@ -111,6 +150,10 @@ with sync_playwright() as pw:
     expect(status).to_have_text(f"{len(expected_names):,} entries · {len(de):,} recipes")
     assert entries.count()==len(expected_names)
     assert page.get_by_role("heading",name="Acid Infusion Skillbook",exact=True).count()==1
+    search.fill("Blood Rose Elixir")
+    expect(entries.first.locator("h3")).to_have_text("Attar of the Blood Rose")
+    search.fill("Pincers")
+    expect(entries.first.locator("h3")).to_have_text("Tongs")
     search.fill("Toy")
     expect(entries.first.locator("h3")).to_have_text("Toy Barrel")
     expect(entries.get_by_role("heading", name="Toy Crossbow", exact=True)).to_have_count(1)

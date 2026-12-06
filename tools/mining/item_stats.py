@@ -495,6 +495,8 @@ def item_details(rows, files, lookup, sprites, catalog, virtual):
                 stats.append("Grants magic armour")
             if positive(f.get("Duration")):
                 stats.append(f"Duration: {f['Duration']} turns")
+            elif stat == "Quest_BlackRoseElixir" and f.get("Duration") == "-1":
+                stats.append("Duration: No turn limit")
         if f.get("DamageType"):
             info["damage"] = f["DamageType"]
         stats.extend(status_lines(f.get("ExtraProperties", ""), entries, strings))

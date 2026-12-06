@@ -144,6 +144,7 @@ function addCatalog(groups, items, routes, acquisition, region) {
     for (const group of groups.values()) {
         group.items ||= [];
         group.nameText = searchText(group.name).trim();
+        group.aliasText = group.items.flatMap((item) => (item.aliases || []).map((name) => searchText(name).trim()));
         const methodCategories = group.recipes.flatMap((r) => r.results.length
             ? r.results.filter((i) => i.name === group.name).map((i) => resultItem(r, i)?.category || fallbackCategory(r))
             : [fallbackCategory(r)]);
@@ -190,6 +191,10 @@ function craftingUses(group, edition, legacy) {
         const ids = idsByEdition.get(item.edition) || new Set();
 
         ids.add(item.id.toLowerCase());
+
+        for (const id of item.templateIds || []) {
+            ids.add(id.toLowerCase());
+        }
 
         if (item.stat) {
             ids.add(item.stat.toLowerCase());

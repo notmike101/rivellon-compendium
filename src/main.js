@@ -4,7 +4,7 @@ import { chapters, craftingUses, currentIndex, recipeInChapter, relatedSkillbook
 import { closeSpelling, matchingGroups } from './catalog/search.js';
 import { initCharacters } from './characters.js';
 import { damageRules, dataError, searchText } from './data.js';
-import { art, button, el, itemUrl, node } from './dom.js';
+import { art, button, el, itemLink, itemUrl, node } from './dom.js';
 import { addonModules, content, disabledAddons, gearFilter } from './filters.js';
 import { initCombat } from './view/combat.js';
 import { closeInspector } from './view/inspector.js';
@@ -161,7 +161,10 @@ function render() {
         const name = new URLSearchParams(location.search).get('item');
         const legacy = el('legacy').checked;
         const groups = currentIndex(gameEdition, '', '', '', '', legacy);
-        const group = groups.find((item) => item.name === name) || groups.find((item) => item.items.some((variant) => variant.id === name));
+        const direct = groups.find((item) => item.name === name)
+            || groups.find((item) => item.items.some((variant) => variant.id === name || variant.templateIds?.includes(name)));
+        const aliases = direct ? [] : groups.filter((item) => item.items.some((variant) => variant.aliases?.includes(name)));
+        const group = direct || (aliases.length === 1 && aliases[0]);
         const scroll = el('item-page-scroll');
 
         if (group) {
@@ -179,11 +182,19 @@ function render() {
                     heading.focus({ preventScroll: true });
                 })));
         } else {
-            const missing = node('h2', 'Item unavailable in the selected content');
+            const missing = node('h2', aliases.length ? `Items listed as ${name}` : 'Item unavailable in the selected content');
 
             missing.id = 'item-page-title';
             missing.tabIndex = -1;
             scroll.replaceChildren(missing);
+
+            for (const match of aliases) {
+                const paragraph = node('p');
+
+                paragraph.append(itemLink(match.name, gameEdition, match.name));
+                scroll.append(paragraph);
+            }
+
             el('item-sections').replaceChildren();
         }
 
