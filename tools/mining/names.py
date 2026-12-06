@@ -273,6 +273,16 @@ def resolver(dataDir):
             names[key] = name
         if icon:
             icons[key] = icon
+    # ArmorSets/Stats/Generated/ItemCombos.txt references an intermediate
+    # without an Object.txt entry. Keep it identifiable without borrowing sibling art.
+    normal_feather = "VUL_Feather_Normal"
+    cursed_feather = names.get("VUL_Feather_Cursed", "")
+    if normal_feather not in stats and normal_feather not in names and cursed_feather.startswith("Cursed "):
+        names[normal_feather] = cursed_feather.removeprefix("Cursed ")
+        descriptions[normal_feather] = (
+            "Compendium label for VUL_Feather_Normal. The installed crafting table references this intermediate. "
+            "The installed files have no matching item definition or icon. Availability in play is unverified."
+        )
     return _Lookup(names, icons, descriptions, use_skills, english, templates, stats_modules)
 
 

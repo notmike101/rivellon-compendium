@@ -158,10 +158,12 @@ function render() {
     if (!itemView.hidden) {
         const name = new URLSearchParams(location.search).get('item');
         const legacy = el('legacy').checked;
-        const group = currentIndex(gameEdition, '', '', '', '', legacy).find((item) => item.name === name);
+        const groups = currentIndex(gameEdition, '', '', '', '', legacy);
+        const group = groups.find((item) => item.name === name) || groups.find((item) => item.items.some((variant) => variant.id === name));
         const scroll = el('item-page-scroll');
 
         if (group) {
+            document.title = `${group.name} · The Rivellon Compendium`;
             const page = itemPage(group, craftingUses(group, gameEdition, legacy), gameEdition);
 
             scroll.replaceChildren(page);

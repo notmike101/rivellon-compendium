@@ -29,6 +29,8 @@ for recipe in records:
         checked.add(identity)
 assert missing == {("Definitive Edition", "VUL_Feather_Normal"),
                    ("Classic", "Quest_Food_SurvivalBread"), ("Classic", "QUEST_MusticalOmelet_A")}
+feather = [output for recipe in records for output in recipe["results"] if output["id"] == "VUL_Feather_Normal"]
+assert feather and all(output["name"] == "Vulture Feather" for output in feather)
 print(f"Verified atlas coordinates and non-empty pixels for {len(checked)} edition/output pairs.")
 metadata = json.loads((ROOT / "public/data/items.json").read_text(encoding="utf8"))
 for recipe in records:
@@ -60,6 +62,10 @@ with sync_playwright() as pw:
     page.set_default_timeout(6000)
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
+    page.goto(f"{url.rstrip('/')}/?item=VUL_Feather_Normal&edition=Definitive+Edition")
+    expect(page.locator("#item-page-title")).to_have_text("Vulture Feather")
+    expect(page.locator(".item-properties")).to_contain_text("Availability in play is unverified.")
+    expect(page.locator(".dossier-heading .tile")).to_have_count(0)
     page.goto(url)
     expect(page.get_by_role("heading",name="The Rivellon Compendium",exact=True)).to_be_visible()
     expect(page).to_have_title("The Rivellon Compendium · Divinity: Original Sin II")
