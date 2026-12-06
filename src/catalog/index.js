@@ -133,6 +133,73 @@ let viewKey;
 let indexedGroups;
 
 /**
+ * Check whether a recipe is available in the player's selected game content.
+ *
+ * @param {object} recipe - Crafting record from the installed game.
+ * @param {string} edition - Game edition, or an empty string for all editions.
+ * @param {boolean} legacy - Whether to include Classic legacy recipes.
+ * @returns {boolean} Whether the recipe is in scope.
+ */
+function recipeAvailable(recipe, edition, legacy) {
+    return (!edition || recipe.edition === edition)
+        && (recipe.scope !== 'Optional add-on' || !disabledAddons.has(recipe.module))
+        && (recipe.scope !== 'Legacy definition' || legacy);
+}
+
+/**
+ * Find recipes that use any variant of the item and collect their distinct outputs.
+ *
+ * @param {object} group - Item whose ingredient uses should be listed.
+ * @param {string} edition - Game edition, or an empty string for all editions.
+ * @param {boolean} legacy - Whether to include Classic legacy recipes.
+ * @returns {object[]} Named results or in-place combination previews, with their icons.
+ */
+function craftingUses(group, edition, legacy) {
+    const idsByEdition = new Map();
+    const name = group.name.toLowerCase();
+    const uses = new Map();
+
+    for (const item of group.items) {
+        const ids = idsByEdition.get(item.edition) || new Set();
+
+        ids.add(item.id.toLowerCase());
+
+        if (item.stat) {
+            ids.add(item.stat.toLowerCase());
+        }
+
+        idsByEdition.set(item.edition, ids);
+    }
+
+    for (const recipe of records) {
+        const ids = idsByEdition.get(recipe.edition);
+
+        if (!ids || !recipeAvailable(recipe, edition, legacy) || !recipe.ingredients.some((ingredient) =>
+            ids.has(ingredient.id.toLowerCase()) || ingredient.alternatives?.some((alternative) => alternative.toLowerCase() === name))) {
+            continue;
+        }
+
+        const outputs = recipe.results.length ? recipe.results : [recipe];
+
+        for (const output of outputs) {
+            if (output.name === group.name) {
+                continue;
+            }
+
+            const previous = uses.get(output.name);
+
+            uses.set(output.name, {
+                name: output.name,
+                sprite: previous?.sprite || output.sprite || resultItem(recipe, output)?.sprite,
+                effect: !recipe.results.length && (previous?.effect ?? true),
+            });
+        }
+    }
+
+    return [...uses.values()].sort((a, b) => collator.compare(a.name, b.name));
+}
+
+/**
  * Reuse the combined index until an edition, source, or equipment filter changes.
  *
  * @param {string} edition - Game edition, or an empty string when both are active.
@@ -150,9 +217,7 @@ function currentIndex(edition, acquisition, region, gear, chapter, legacy) {
         return indexedGroups;
     }
 
-    const rows = records.filter((r) => (!edition || r.edition === edition)
-        && (r.scope !== 'Optional add-on' || !disabledAddons.has(r.module))
-        && (r.scope !== 'Legacy definition' || legacy));
+    const rows = records.filter((r) => recipeAvailable(r, edition, legacy));
     const items = catalog.filter((i) => (!edition || i.edition === edition) && !disabledAddons.has(i.addon)
         && (!gear || (i.category === chapter && i.gear === gear)));
 
@@ -162,4 +227,4 @@ function currentIndex(edition, acquisition, region, gear, chapter, legacy) {
     return indexedGroups;
 }
 
-export { chapters, resultItem, recipeInChapter, symbols, currentIndex };
+export { chapters, resultItem, recipeInChapter, symbols, currentIndex, craftingUses };

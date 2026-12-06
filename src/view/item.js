@@ -57,6 +57,7 @@ function itemCard(group, edition, gear) {
     card.dataset.category = group.categories[0];
     card.tabIndex = -1;
     link.href = itemUrl(group.name, edition);
+    link.dataset.itemLink = '';
     link.setAttribute('aria-label', group.name);
     heading.append(node('h3', group.name), node('span', category, 'rubric'));
     link.append(art(sprite), heading);
@@ -140,12 +141,46 @@ function sectionHeading(text) {
 }
 
 /**
+ * Render the other items this item can make.
+ *
+ * @param {object[]} uses - Named recipe results and in-place previews.
+ * @param {string} edition - Current catalog edition.
+ * @returns {HTMLElement} List of links to other item pages.
+ */
+function usesSection(uses, edition) {
+    const section = node('section', null, 'item-page-section');
+    const list = node('ul', null, 'item-use-list');
+
+    for (const use of uses) {
+        const row = node('li');
+        const link = node('a');
+
+        link.href = itemUrl(use.name, edition);
+        link.dataset.itemLink = '';
+        link.append(art(use.sprite, true), node('span', use.name));
+        row.append(link);
+
+        if (use.effect) {
+            row.append(node('span', 'Use / effect', 'yield'));
+        }
+
+        list.append(row);
+    }
+
+    section.append(sectionHeading('Used in'), list);
+
+    return section;
+}
+
+/**
  * Render a full item page, with properties, variant details, methods, and acquisition.
  *
  * @param {object} group - Named item group with full edition data.
+ * @param {object[]} uses - Other products and combinations that use the item.
+ * @param {string} edition - Current catalog edition.
  * @returns {HTMLElement} Item dossier.
  */
-function itemPage(group) {
+function itemPage(group, uses, edition) {
     const page = node('article', null, 'item-dossier');
     const title = node('header', null, 'dossier-heading');
     const heading = node('div');
@@ -186,6 +221,10 @@ function itemPage(group) {
 
         section.append(sectionHeading('Crafting methods'), ...methods);
         records.append(section);
+    }
+
+    if (uses.length) {
+        records.append(usesSection(uses, edition));
     }
 
     if (group.hasAcquisition || (!group.craftable && !group.recipes.length)) {

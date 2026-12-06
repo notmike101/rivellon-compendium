@@ -1,6 +1,6 @@
 import './styles.css';
 import './view/scrollbar.js';
-import { chapters, currentIndex, recipeInChapter, symbols } from './catalog/index.js';
+import { chapters, craftingUses, currentIndex, recipeInChapter, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
 import { dataError, searchText } from './data.js';
 import { art, button, el, node } from './dom.js';
@@ -156,11 +156,12 @@ function render() {
 
     if (!itemView.hidden) {
         const name = new URLSearchParams(location.search).get('item');
-        const group = currentIndex(gameEdition, '', '', '', '', el('legacy').checked).find((item) => item.name === name);
+        const legacy = el('legacy').checked;
+        const group = currentIndex(gameEdition, '', '', '', '', legacy).find((item) => item.name === name);
         const scroll = el('item-page-scroll');
 
         if (group) {
-            const page = itemPage(group);
+            const page = itemPage(group, craftingUses(group, gameEdition, legacy), gameEdition);
 
             scroll.replaceChildren(page);
             el('item-sections').replaceChildren(...[...page.querySelectorAll('[data-item-section]')].map((heading) =>
@@ -285,31 +286,41 @@ edition.addEventListener('change', () => {
     render();
 });
 
-el('entries').addEventListener('click', (event) => {
-    const link = event.target.closest('a');
+document.querySelector('.book').addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-item-link]');
 
     if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         return;
     }
 
     event.preventDefault();
-    history.replaceState({
-        index: {
-            chapter: selected,
-            values: Object.fromEntries(indexControls.map((id) => [id, el(id).value])),
-            legacy: el('legacy').checked,
-            gear: el('gear').value,
-            href: link.href,
-            scrollTop: pane.scrollTop,
-        },
-    }, '');
-    history.pushState({ fromIndex: true }, '', link.href);
+    let indexSteps = Number(history.state?.fromIndex || 0);
+
+    if (itemView.hidden) {
+        history.replaceState({
+            index: {
+                chapter: selected,
+                values: Object.fromEntries(indexControls.map((id) => [id, el(id).value])),
+                legacy: el('legacy').checked,
+                gear: el('gear').value,
+                href: link.href,
+                scrollTop: pane.scrollTop,
+            },
+        }, '');
+        indexSteps = 1;
+    } else if (indexSteps) {
+        indexSteps++;
+    }
+
+    history.pushState({ fromIndex: indexSteps }, '', link.href);
     renderRoute();
 });
 el('back-to-index').addEventListener('click', (event) => {
-    if (history.state?.fromIndex && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    const indexSteps = Number(history.state?.fromIndex || 0);
+
+    if (indexSteps && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
-        history.back();
+        history.go(-indexSteps);
     }
 });
 globalThis.addEventListener('popstate', () => {

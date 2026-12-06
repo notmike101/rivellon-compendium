@@ -231,7 +231,13 @@ with sync_playwright() as pw:
     expect(recipe.get_by_text("Recipe ID",exact=False)).to_be_hidden()
     recipe.get_by_text("Game data",exact=True).click()
     expect(recipe.get_by_text("Recipe ID",exact=False)).to_be_visible()
+    bone.get_by_role("link",name="Pixie Dust",exact=True).click()
+    expect(detail.get_by_role("heading",name="Pixie Dust",exact=True,level=2)).to_be_focused()
+    page.go_back()
+    expect(detail.get_by_role("heading",name="Bonedust",exact=True,level=2)).to_be_visible()
+    bone.get_by_role("link",name="Pixie Dust",exact=True).click()
     return_to_index()
+    expect(search).to_have_value("Bonedust")
     controls = [page.locator(selector).bounding_box() for selector in ("#edition", "#content-label")]
     assert abs((controls[0]["y"]+controls[0]["height"]/2) - (controls[1]["y"]+controls[1]["height"]/2)) < 1
 
@@ -259,6 +265,8 @@ with sync_playwright() as pw:
     acquisition.select_option("Found")
     search.fill("Long Branch")
     branch = open_item("Long Branch")
+    expect(branch.get_by_role("link",name="Wood Chips",exact=True)).to_have_count(1)
+    expect(branch.get_by_role("link",name="Small Flame Rune",exact=True)).to_have_count(1)
     expect(branch.get_by_text("Placed pickup",exact=True).first).to_be_visible()
     return_to_index()
     region.select_option("Nameless Isle")
