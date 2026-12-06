@@ -17,6 +17,8 @@
     "@notmike101/eslint-config-js": "^4.1.0",
     "@notmike101/eslint-config-jsdoc": "^1.0.1",
     "@stylistic/eslint-plugin": "5.10.0",
+    "@xmldom/xmldom": "0.9.12",
+    "dxt-js": "0.0.3",
     "eslint": "9.39.5",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-jsdoc": "62.9.0",
