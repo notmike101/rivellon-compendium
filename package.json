@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run --project unit",
+    "test:e2e": "vitest run --project browser",
     "test:native": "node scripts/test-native.js"
   },
   "devDependencies": {
@@ -17,6 +18,7 @@
     "@notmike101/eslint-config-js": "^4.1.0",
     "@notmike101/eslint-config-jsdoc": "^1.0.1",
     "@stylistic/eslint-plugin": "5.10.0",
+    "@vitest/browser-playwright": "4.1.12",
     "@xmldom/xmldom": "0.9.12",
     "dxt-js": "0.0.3",
     "eslint": "9.39.5",
