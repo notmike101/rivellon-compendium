@@ -1,10 +1,12 @@
 import { resultItem } from '../catalog/index.js';
+import { art } from '../components/item-icon.js';
 import { itemInfo } from '../data.js';
-import { art, itemLink, node, onOpen } from '../dom.js';
+import { itemLink, node, onOpen } from '../dom.js';
 import { acquisitionDetails } from './acquisition.js';
-import { appendProperties, inspectable } from './inspector.js';
+import { inspectable } from './inspector.js';
+import { itemReference, outputLabel, variantLabel } from './item-reference.js';
 import { configureRunes } from './loadout.js';
-import { method, outputLabel, variantLabel } from './recipe.js';
+import { method } from './recipe.js';
 
 /**
  * Select a representative record for a named group, preferring an ordinary crafted result.
@@ -78,6 +80,27 @@ function itemCard(group, edition, gear) {
 }
 
 /**
+ * Render a variant's properties and refresh them when its equipped runes change.
+ *
+ * @param {HTMLElement} section - Dossier section or variant disclosure.
+ * @param {object} info - Mined item properties.
+ * @param {object} item - Displayed item variant.
+ * @param {string} edition - Edition of the item.
+ */
+function showProperties(section, info, item, edition) {
+    const sheet = node('item-properties', null, 'item-properties');
+
+    configureRunes(section, info, item, edition, (runes) => {
+        sheet.render(info, edition, runes);
+
+        if (!sheet.childElementCount) {
+            sheet.append(node('p', 'No additional properties recorded.', 'property-empty'));
+        }
+    });
+    section.append(sheet);
+}
+
+/**
  * Render other records that share the item's displayed name.
  *
  * @param {object[]} variants - Same-name item records.
@@ -101,20 +124,7 @@ function variantDetails(variants) {
         summary.append(icon, label);
         inspectable(summary, item, item.edition, { icon, label, variant });
         detail.append(summary);
-        onOpen(detail, () => {
-            const panel = node('div', null, 'item-properties');
-
-            configureRunes(detail, itemData, item, item.edition, (runes) => {
-                panel.replaceChildren();
-                appendProperties(panel, itemData, item.edition, runes);
-            });
-
-            if (!panel.childElementCount) {
-                panel.append(node('p', 'No additional properties recorded.', 'property-empty'));
-            }
-
-            detail.append(panel);
-        });
+        onOpen(detail, () => showProperties(detail, itemData, item, item.edition));
         links.append(detail);
     }
 
@@ -149,15 +159,8 @@ function usesSection(uses, edition) {
 
     for (const use of uses) {
         const row = node('li');
-        const link = itemLink(use.name, edition);
 
-        link.append(art(use.sprite, true), node('span', use.name));
-
-        if (use.item) {
-            inspectable(link, use.item, use.item.edition, { variant: outputLabel(use.item) });
-        }
-
-        row.append(link);
+        row.append(itemReference(use.name, edition, use));
 
         if (use.effect) {
             row.append(node('span', 'Use / effect', 'yield'));
@@ -197,19 +200,9 @@ function itemPage(group, { uses, skillbooks, edition }) {
     page.append(title);
 
     const overview = node('section', null, 'item-page-section');
-    const sheet = node('section', null, 'item-properties');
 
     overview.append(sectionHeading('Item properties'));
-    configureRunes(overview, info, representative?.item, representative?.edition, (runes) => {
-        sheet.replaceChildren();
-        appendProperties(sheet, info, representative?.edition, runes);
-    });
-
-    if (!sheet.childElementCount) {
-        sheet.append(node('p', 'No additional properties recorded.', 'property-empty'));
-    }
-
-    overview.append(sheet);
+    showProperties(overview, info, representative?.item, representative?.edition);
     page.append(overview);
 
     const variants = group.items.filter((item) => item.id !== representative?.item.id || item.edition !== representative.edition);
@@ -236,18 +229,9 @@ function itemPage(group, { uses, skillbooks, edition }) {
 
             for (const book of skillbooks) {
                 const row = node('li');
-                const link = itemLink(book.name, edition);
-                const bookPreview = preview(book);
+                const { sprite, representative } = preview(book);
 
-                link.append(art(bookPreview.sprite, true), node('span', book.name));
-
-                if (bookPreview.representative) {
-                    const { item, edition: bookEdition } = bookPreview.representative;
-
-                    inspectable(link, item, bookEdition, { variant: outputLabel(item) });
-                }
-
-                row.append(link);
+                row.append(itemReference(book.name, edition, { sprite, item: representative?.item, source: representative?.edition }));
                 list.append(row);
             }
 

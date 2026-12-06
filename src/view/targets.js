@@ -1,26 +1,5 @@
+import { targetOptions } from '../components/combat-target.js';
 import { el, node } from '../dom.js';
-
-/**
- * Refresh target options without changing an existing valid selection.
- *
- * @param {HTMLSelectElement} select - Target control.
- * @param {number} count - Number of usable targets.
- * @param {number} [excluded] - Index of the originating target.
- */
-function targetOptions(select, count, excluded = -1) {
-    const selected = select.value;
-    const choices = Array.from({ length: count }, (_, index) => index).filter((index) => index !== excluded);
-
-    if (select.options.length === choices.length) {
-        return;
-    }
-
-    select.replaceChildren(...choices.map((index) => new Option(`Target ${index + 1}`, index)));
-
-    if (selected && choices.includes(Number(selected))) {
-        select.value = selected;
-    }
-}
 
 /**
  * Read the target roster and its active redirect links.
@@ -37,67 +16,23 @@ function initTargets(redraw) {
     const roster = [];
 
     /**
-     * Add defence and link controls to one target.
+     * Append one target editor, retaining its inputs for validation and damage resolution.
      *
-     * @param {HTMLElement} container - Target container.
-     * @param {HTMLInputElement} physical - Physical armour input.
-     * @param {HTMLInputElement} magic - Magic armour input.
+     * @returns {HTMLInputElement} First armour field in the new target.
      */
-    function addControls(container, physical, magic) {
-        const grid = node('div', null, 'character-grid');
-        const dodge = node('input');
-        const blocking = node('input');
-        const incoming = node('input');
-        const duck = node('input');
-        const resistances = node('input');
-        const kind = node('select');
-        const to = node('select');
+    function addTarget() {
+        const target = node('combat-target');
+        const inputs = target.render(roster.length + 2);
 
-        for (const [input, label, min, max] of [[dodge, 'Dodge (%)', -1_000, 1_000], [blocking, 'Blocking', 0, 100],
-            [incoming, 'Incoming damage adjustment (%)', -100, 1_000], [duck, 'Duck Duck Goose'], [resistances, 'Resistances by damage component (%)'],
-            [kind, 'Transfer effect'], [to, 'Recipient']]) {
-            if (min !== undefined) {
-                input.type = 'number';
-                input.min = min;
-                input.max = max;
-                input.value = 0;
-            }
+        roster.push(inputs);
+        more.append(target);
 
-            input.setAttribute('aria-label', label);
-            const field = node('label', label);
-
-            field.append(input);
-            grid.append(field);
-        }
-
-        duck.type = 'checkbox';
-        kind.append(new Option('None', ''), new Option('Guardian Angel', 'guardian'), new Option('Shackles of Pain', 'shackles'));
-        container.append(grid);
-        roster.push({ physical, magic, dodge, blocking, incoming, duck, resistances, kind, to });
+        return inputs.physical;
     }
 
-    addControls(el('combat-other-target'), el('combat-recipient-physical'), el('combat-recipient-magic'));
+    addTarget();
     el('combat-add-target').addEventListener('click', () => {
-        const field = node('fieldset', null, 'combat-strike');
-        const grid = node('div', null, 'character-grid');
-        const physical = node('input');
-        const magic = node('input');
-
-        for (const [input, label] of [[physical, 'Physical armour'], [magic, 'Magic armour']]) {
-            const wrapper = node('label', label);
-
-            input.type = 'number';
-            input.min = 0;
-            input.max = 1_000_000;
-            input.value = 0;
-            wrapper.append(input);
-            grid.append(wrapper);
-        }
-
-        field.append(node('legend', `Target ${roster.length + 2}`), grid);
-        addControls(field, physical, magic);
-        more.append(field);
-        physical.focus();
+        addTarget().focus();
         redraw();
     });
 
@@ -174,4 +109,4 @@ function initTargets(redraw) {
     };
 }
 
-export { initTargets, targetOptions };
+export { initTargets };

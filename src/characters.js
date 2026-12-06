@@ -140,7 +140,6 @@ function initCharacters(changed, combatRules) {
 
         dialog.showModal();
     });
-    el('close-characters').addEventListener('click', () => dialog.close());
     el('new-character').addEventListener('click', () => {
         edit();
         name.focus();

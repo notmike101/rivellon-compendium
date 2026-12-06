@@ -10,29 +10,10 @@
 </head>
 <body>
 <a class="skip" href="#search">Skip to item search</a>
-<header class="binding">
-  <div class="binding-title"><span class="crest" aria-hidden="true">✥</span><div><p>Divinity &nbsp;◆&nbsp; Original Sin II</p><h1>The Rivellon Compendium</h1></div></div>
-  <label id="item-header-search" class="search-box item-header-search" hidden><span aria-hidden="true">⚲</span><input type="search" id="item-search" aria-label="Search item names and ingredients" placeholder="Find an item or ingredient…"></label>
-  <div class="binding-tools">
-    <label>Edition<select id="edition"></select></label>
-    <details id="content" class="content">
-      <summary id="content-label">Add-ons</summary>
-      <div class="content-panel">
-        <fieldset id="addons">
-          <legend>Game add-ons</legend>
-          <div id="addon-options"></div>
-          <div class="addon-actions"><button id="enable-addons" type="button">Enable all</button><button id="disable-addons" type="button">Disable all</button></div>
-        </fieldset>
-        <label id="legacy-option" hidden><input id="legacy" type="checkbox" checked> Include Classic legacy definitions</label>
-      </div>
-    </details>
-    <button id="character-settings" class="character-settings" type="button" aria-haspopup="dialog">Character profiles</button>
-    <button id="combat-reference" class="character-settings" type="button" aria-haspopup="dialog">Combat</button>
-  </div>
-</header>
+<compendium-header class="binding" role="banner"></compendium-header>
 <dialog id="character-dialog" aria-labelledby="character-title">
   <form id="character-form">
-    <header class="character-header"><h2 id="character-title">Character profiles</h2><button id="close-characters" type="button">Close</button></header>
+    <dialog-heading class="character-header" data-title="Character profiles"></dialog-heading>
     <div class="character-actions"><label>Active character <select id="active-character"></select></label><button id="new-character" type="button">New profile</button></div>
     <p class="character-note">Profiles are saved in this browser. Ranges show one hit before target armour, resistances, and secondary effects.</p>
     <fieldset id="character-fields" hidden>
@@ -62,9 +43,9 @@
 </dialog>
 <dialog id="combat-dialog" aria-labelledby="combat-title">
   <div class="combat-reference">
-    <header class="character-header"><h2 id="combat-title">Combat reference</h2><button id="close-combat" type="button">Close</button></header>
+    <dialog-heading class="character-header" data-title="Combat reference"></dialog-heading>
     <div class="character-grid"><label>Find an attack <input id="combat-search" type="search"></label><label>Attack <select id="combat-attack" size="7"></select></label></div>
-    <div id="combat-properties" class="combat-properties"></div>
+    <item-properties id="combat-properties" class="combat-properties"></item-properties>
     <details id="native-roll" hidden>
       <summary>Check damage with known inputs</summary>
       <p class="character-note">Uses the verified skill-roll instructions. Enter the effective values for the attacker or summon. The range ends before later combat bonuses and target defences.</p>
@@ -176,10 +157,6 @@
           </select></label>
         </div>
         <p class="character-note">Set the active links and effective defences for the characters involved. Enter their resistances in damage-component order, separated by commas. Blank entries use 0%.</p>
-        <fieldset class="combat-strike"><legend>Target 2</legend><div class="character-grid">
-          <label>Recipient physical armour <input id="combat-recipient-physical" type="number" min="0" max="1000000" value="0"></label>
-          <label>Recipient magic armour <input id="combat-recipient-magic" type="number" min="0" max="1000000" value="0"></label>
-        </div><div id="combat-other-target"></div></fieldset>
         <div id="combat-more-targets"></div>
         <button id="combat-add-target" type="button">Add target</button>
         <output id="combat-transfer-result" aria-live="polite"></output>
@@ -193,7 +170,7 @@
     <nav id="categories" aria-label="Crafting categories"></nav>
   </div></aside>
   <section id="index-page" class="recto" aria-labelledby="chapter">
-    <header class="page-head"><h2 id="chapter">All items</h2><label class="search-box"><span aria-hidden="true">⚲</span><input type="search" id="search" aria-label="Search item names and ingredients" placeholder="Find an item or ingredient…"></label></header>
+    <header class="page-head"><h2 id="chapter">All items</h2></header>
     <div class="index-tools"><span id="status" role="status">Loading the compendium…</span><div class="index-filters">
     <label>Crafting <select id="crafting"><option value="">All items</option><option value="yes">Craftable only</option><option value="no">Not craftable</option></select></label>
     <label>Acquisition <select id="acquisition"><option value="">Any source</option><option value="Purchased">Purchased</option><option value="Found">Found in the world</option><option value="Dropped">Dropped by an NPC</option><option value="Reward">Quest or scripted grant</option><option value="Loot table">Listed in a loot table</option></select></label>
@@ -205,11 +182,7 @@
         <div id="entries"></div>
         <div id="empty" hidden><h3>No matching entries</h3><button id="clear">Reset filters</button></div>
       </div>
-      <div id="journal-scroll" class="journal-scroll" hidden>
-        <button type="button" class="scroll-up" aria-label="Scroll recipes up" title="Scroll up"></button>
-        <input id="scroll-position" type="range" min="0" max="0" value="0" aria-label="Recipe scroll position" aria-orientation="vertical" aria-controls="index-scroll">
-        <button type="button" class="scroll-down" aria-label="Scroll recipes down" title="Scroll down"></button>
-      </div>
+      <journal-scrollbar id="journal-scroll" class="journal-scroll" for="index-scroll" data-label="Recipe" hidden></journal-scrollbar>
     </div>
     <noscript>Enable JavaScript to use the item index.</noscript>
   </section>
@@ -219,7 +192,10 @@
     <nav id="item-sections" aria-label="Item sections"></nav>
   </aside>
   <section id="item-page" class="recto item-page" aria-labelledby="item-page-title" hidden>
-    <div id="item-page-scroll" class="item-page-scroll" role="region" aria-label="Item details" tabindex="0"></div>
+    <div class="index-body">
+      <div id="item-page-scroll" class="item-page-scroll" role="region" aria-label="Item details" tabindex="0"><div id="item-page-content"></div></div>
+      <journal-scrollbar class="journal-scroll" for="item-page-scroll" data-label="Item details" hidden></journal-scrollbar>
+    </div>
   </section>
 </main>
 <aside id="item-inspector" class="item-inspector" role="tooltip" hidden></aside>

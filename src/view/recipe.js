@@ -1,6 +1,8 @@
 import { ingredientItem } from '../catalog/index.js';
-import { art, el, itemLink, node, onOpen } from '../dom.js';
+import { art } from '../components/item-icon.js';
+import { el, node, onOpen } from '../dom.js';
 import { inspectable } from './inspector.js';
+import { itemReference, outputLabel, variantLabel } from './item-reference.js';
 
 /**
  * Combine duplicate ingredient slots that use the item in the same way.
@@ -50,36 +52,6 @@ function outcomesFor(recipe) {
     return [...options].map(([number, items]) => ({ number, items: [...items.values()] }));
 }
 
-/**
- * Translate known variant IDs into readable item qualifiers.
- *
- * @param {string} id - Internal game item ID.
- * @returns {string} The qualifier, when the ID identifies one.
- */
-function variantLabel(id) {
-    if (id.includes('Poisoned_Masked')) {
-        return 'Disguised poison';
-    }
-
-    if (id.includes('WitchPotion_Masked')) {
-        return 'Disguised witch potion';
-    }
-
-    if (id.endsWith('_Cursed')) {
-        return 'Cursed';
-    }
-
-    if (id.includes('_1H')) {
-        return 'One-handed';
-    }
-
-    if (id.includes('_2H')) {
-        return 'Two-handed';
-    }
-
-    return '';
-}
-
 const ingredientUse = {
     Consumed: 'Used up', Transformed: 'Changes into the result', Retained: 'Kept after crafting',
     Enhanced: 'Receives the upgrade', 'Leveled up': 'Item level increases', Poisoned: 'Becomes poisoned',
@@ -110,18 +82,6 @@ function effectDescription(note) {
 }
 
 /**
- * Show the documented variant or element of a crafted output.
- *
- * @param {object} item - Catalog item or crafted variant being inspected.
- * @returns {string} The output qualifier.
- */
-function outputLabel(item) {
-    const element = item.id.match(/^WPN_Crafted(?:Staff|Wand)_(Fire|Water|Poison|Air)$/);
-
-    return variantLabel(item.id) || element?.[1] || '';
-}
-
-/**
  * Render a recipe input as a single link around its icon and name.
  *
  * @param {object|undefined} item - Catalog item for the input, if mapped.
@@ -133,12 +93,7 @@ function ingredientLabel(item, label) {
         return node('span', label, 'method-item-name');
     }
 
-    const link = itemLink(item.name, item.edition, null, 'method-item-name ingredient-link');
-
-    link.append(art(item.sprite, true), node('span', label));
-    inspectable(link, item, item.edition, { variant: outputLabel(item) });
-
-    return link;
+    return itemReference(item.name, item.edition, { item, sprite: item.sprite, label, cls: 'method-item-name ingredient-link' });
 }
 
 /**
@@ -361,4 +316,4 @@ function method(r, itemName) {
     return recipe;
 }
 
-export { variantLabel, outputLabel, method };
+export { method };

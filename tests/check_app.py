@@ -142,8 +142,8 @@ with sync_playwright() as pw:
     expect(page.get_by_role("heading",name="The Rivellon Compendium",exact=True)).to_be_visible()
     expect(page).to_have_title("The Rivellon Compendium · Divinity: Original Sin II")
     search = page.locator("#search")
-    header_search = page.locator(".binding #item-search")
-    expect(header_search).to_be_hidden()
+    header_search = page.locator(".binding #search")
+    expect(header_search).to_be_visible()
     entries = page.locator("#entries article")
     status = page.locator("#status")
     expected_names = set(items) | {x["name"] for x in de_items.values()}
@@ -187,7 +187,7 @@ with sync_playwright() as pw:
         link = entries.get_by_role("link", name=name, exact=True)
         (link.locator(".art") if icon else link).click()
         expect(detail.get_by_role("heading", name=name, exact=True, level=2)).to_be_focused()
-        expect(search).to_be_hidden()
+        expect(search).to_be_visible()
         return detail
 
     def return_to_index():
@@ -424,12 +424,18 @@ with sync_playwright() as pw:
     assert haste.locator(".acquisition").count()==1
     expect(header_search).to_be_visible()
     header_bounds = header_search.bounding_box()
-    page.locator("#item-page-scroll").evaluate("element => element.scrollTop = element.scrollHeight")
+    item_slider = page.get_by_role("slider", name="Item details scroll position")
+    expect(item_slider).to_be_visible()
+    item_slider.press("End")
+    page.wait_for_function("""() => {
+        const pane = document.querySelector('#item-page-scroll');
+        return pane.scrollTop > 0 && Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 2;
+    }""")
     assert header_search.bounding_box() == header_bounds
     header_search.focus()
     page.keyboard.type("Toy")
     expect(search).to_be_focused()
-    expect(header_search).to_be_hidden()
+    expect(header_search).to_be_visible()
     expect(search).to_have_value("Toy")
     expect(page.locator("#chapter")).to_have_text("All items")
     expect(entries.get_by_role("link",name="Toy Crossbow",exact=True)).to_be_visible()
@@ -811,24 +817,32 @@ with sync_playwright() as pw:
         expect(combat.locator("#combat-strikes").get_by_label("Strike count")).to_have_value(count)
         if name == "Blitz Attack":
             expect(combat.get_by_role("group", name="Strike 2").get_by_label("Target", exact=True)).to_have_value("1")
-    combat.press("Escape")
-    for path in [page.url, url]:
-        page.goto(path)
-        expect(settings).to_have_text(long_name)
-        for width in (320, 480, 650, 800, 1000, 1280, 1920):
-            page.set_viewport_size({"width": width, "height": 850})
+    combat.get_by_role("button", name="Close", exact=True).click()
+    expect(combat).to_be_hidden()
+    item_path = page.url
+    for game_edition in ("Classic", "Definitive Edition"):
+        header_layouts = {}
+        for path in [item_path, url]:
+            page.goto(path)
+            page.locator("#edition").select_option(game_edition)
+            expect(settings).to_have_text(long_name)
+            for width in (320, 480, 650, 800, 1000, 1280, 1920):
+                page.set_viewport_size({"width": width, "height": 850})
+                layout = page.locator(".binding, .binding > *").evaluate_all(
+                    "nodes => nodes.map(node => node.getBoundingClientRect().toJSON())")
+                assert layout == header_layouts.setdefault(width, layout), (path, width, layout, header_layouts[width])
+                assert settings.evaluate("""(button) => {
+                    const bounds = button.getBoundingClientRect();
+                    const text = new Range();
+                    text.selectNodeContents(button);
+                    return [...text.getClientRects()].every((rect) => rect.left >= bounds.left && rect.right <= bounds.right + 1)
+                        && bounds.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
+                }"""), (path, width)
             assert settings.evaluate("""(button) => {
-                const bounds = button.getBoundingClientRect();
-                const text = new Range();
-                text.selectNodeContents(button);
-                return [...text.getClientRects()].every((rect) => rect.left >= bounds.left && rect.right <= bounds.right + 1)
-                    && bounds.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
-            }"""), (path, width)
-        assert settings.evaluate("""(button) => {
-            const range = new Range();
-            range.selectNodeContents(button);
-            return range.getClientRects().length === 1;
-        }""")
+                const range = new Range();
+                range.selectNodeContents(button);
+                return range.getClientRects().length === 1;
+            }""")
     assert not errors,errors
     browser.close()
 print(f"Verified the index, item pages, recipes, acquisition, and navigation offline.")

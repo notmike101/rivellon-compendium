@@ -1,5 +1,5 @@
 import { el, node } from '../dom.js';
-import { targetOptions } from './targets.js';
+import '../components/combat-strike.js';
 
 /**
  * Configure the independent strike rows and damage transfer inputs.
@@ -52,36 +52,12 @@ function initStrikes() {
                 return undefined;
             }
 
-            const labels = [['hit', 'Hit roll'], ['block', 'Shield block roll'], ['critical', 'Critical roll'], ['amounts', 'Damage amounts']];
-
             while (rows.childElementCount < count.valueAsNumber) {
-                const field = node('fieldset', null, 'combat-strike');
-                const inputs = node('div', null, 'character-grid');
-                const target = node('select');
-                const targetLabel = node('label', 'Target');
+                const strike = node('combat-strike');
+                const number = rows.childElementCount + 1;
 
-                field.append(node('legend', `Strike ${rows.childElementCount + 1}`), inputs);
-                target.setAttribute('aria-label', 'Target');
-                targetOptions(target, targetCount);
-                target.value = switches && rows.childElementCount === 1 ? '1' : '0';
-                targetLabel.append(target);
-                inputs.append(targetLabel);
-
-                for (const [id, name] of labels) {
-                    const label = node('label', name);
-                    const input = node('input');
-
-                    if (id !== 'amounts') {
-                        input.type = 'number';
-                        input.min = 0;
-                        input.max = 99;
-                    }
-
-                    label.append(input);
-                    inputs.append(label);
-                }
-
-                rows.append(field);
+                strike.render(number, targetCount, switches && number === 2 ? 1 : 0);
+                rows.append(strike);
             }
 
             while (rows.childElementCount > count.valueAsNumber) {
@@ -92,25 +68,13 @@ function initStrikes() {
             const strikes = [];
 
             for (const field of rows.children) {
-                const [hit, block, critical, damage] = field.querySelectorAll('input');
-                const target = field.querySelector('select');
+                const strike = field.read(thresholds, targetCount, components.length);
 
-                targetOptions(target, targetCount);
-                hit.closest('label').hidden = !thresholds.weapon;
-                block.closest('label').hidden = !thresholds.weapon;
-                critical.closest('label').hidden = thresholds.chance === 0;
-                const rolls = [hit, block, critical].map((input) => input.closest('label').hidden ? Number.NaN : input.valueAsNumber);
-                const amounts = damage.value.split(',').map((amount) => amount.trim());
-
-                if ([hit, block, critical].some((input) => !input.closest('label').hidden && !input.validity.valid)
-                    || amounts.length > components.length || amounts.some((amount) => amount && !/^\d{1,7}$/u.test(amount))) {
+                if (!strike) {
                     return undefined;
                 }
 
-                strikes.push({
-                    target: Number(target.value), hit: rolls[0], block: rolls[1], critical: rolls[2],
-                    amounts: amounts.map((amount) => amount ? Number(amount) : undefined),
-                });
+                strikes.push(strike);
             }
 
             return strikes;

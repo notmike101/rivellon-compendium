@@ -5,7 +5,7 @@ import {
 } from '../damage.js';
 import { attacks, catalog, damageRules, itemInfo } from '../data.js';
 import { collator, el, node } from '../dom.js';
-import { appendProperties } from './inspector.js';
+import '../components/item-properties.js';
 import { savedWeaponRunes, weaponWithRunes } from './loadout.js';
 import { initScenario } from './scenario.js';
 
@@ -287,11 +287,11 @@ function initCombat(edition) {
             const { multiplier, weapon, description, secondary } = skill.move;
             const coefficient = multiplier ? { percent: multiplier, basis: weapon ? 'summon weapon damage' : 'base damage' } : undefined;
 
-            appendProperties(result, { skills: [{ name: skill.name, description, secondary, coefficient }] }, source);
+            result.render({ skills: [{ name: skill.name, description, secondary, coefficient }] }, source);
         } else if (skill.effect) {
-            appendProperties(result, { skills: [{ name: skill.name, secondary: [skill.effect] }] }, source);
+            result.render({ skills: [{ name: skill.name, secondary: [skill.effect] }] }, source);
         } else if (skill.weaponItem) {
-            appendProperties(result, itemInfo[source][skill.weaponItem.id], source, runes);
+            result.render(itemInfo[source][skill.weaponItem.id], source, runes);
         } else if (skill.mechanic) {
             result.append(node('p', skill.mechanic, 'inspect-description'));
         } else if (skill.basic === 'offhand') {
@@ -304,7 +304,7 @@ function initCombat(edition) {
                 ? 'Enter your equipped weapon’s basic attack range in Character profiles.'
                 : `Character sheet range · ${min}–${max} damage`, 'inspect-description'));
         } else {
-            appendProperties(result, { skills: [skill] }, source);
+            result.render({ skills: [skill] }, source);
         }
     }
 
@@ -369,7 +369,6 @@ function initCombat(edition) {
             search.focus();
         }
     });
-    el('close-combat').addEventListener('click', () => dialog.close());
     search.addEventListener('input', filter);
     select.addEventListener('change', draw);
     panel.addEventListener('input', drawPacket);

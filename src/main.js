@@ -1,10 +1,13 @@
 import './styles.css';
-import './view/scrollbar.js';
+import './components/compendium-header.js';
+import './components/dialog-heading.js';
+import './components/journal-scrollbar.js';
 import { chapters, craftingUses, currentIndex, recipeInChapter, relatedSkillbooks, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
 import { initCharacters } from './characters.js';
+import { art } from './components/item-icon.js';
 import { damageRules, dataError, searchText } from './data.js';
-import { art, button, el, itemLink, itemUrl, node } from './dom.js';
+import { button, el, itemLink, itemUrl, node } from './dom.js';
 import { addonModules, content, disabledAddons, gearFilter } from './filters.js';
 import { initCombat } from './view/combat.js';
 import { closeInspector } from './view/inspector.js';
@@ -41,7 +44,6 @@ function renderRoute(restore = false) {
     closeInspector();
     itemView.hidden = !name;
     el('item-contents').hidden = !name;
-    el('item-header-search').hidden = !name;
     el('index-page').hidden = Boolean(name);
     el('index-contents').hidden = Boolean(name);
     document.querySelector('.skip').href = name ? '#item-page-title' : '#search';
@@ -63,7 +65,7 @@ function renderRoute(restore = false) {
     render();
 
     if (name) {
-        el('item-search').value = '';
+        el('search').value = '';
         el('item-page-title').focus({ preventScroll: true });
     } else if (snapshot) {
         pane.scrollTop = snapshot.scrollTop;
@@ -74,20 +76,24 @@ function renderRoute(restore = false) {
 }
 
 /**
- * Continue a query from the item page in the index.
+ * Filter the index, returning to it when typing on an item page.
  *
  * @param {InputEvent|CompositionEvent} event - Search input or completed text composition.
  */
-function searchFromItem(event) {
-    const itemSearch = el('item-search');
-    const query = itemSearch.value;
-
-    if (itemView.hidden || event.isComposing || !query.trim()) {
+function handleSearch(event) {
+    if (event.isComposing) {
         return;
     }
 
-    const search = el('search');
-    const { selectionStart, selectionEnd } = itemSearch;
+    if (itemView.hidden) {
+        render();
+
+        return;
+    }
+
+    if (!el('search').value.trim()) {
+        return;
+    }
 
     selected = '';
 
@@ -95,11 +101,8 @@ function searchFromItem(event) {
         el(id).value = '';
     }
 
-    search.value = query;
     history.pushState(null, '', location.pathname);
     renderRoute();
-    search.focus({ preventScroll: true });
-    search.setSelectionRange(selectionStart, selectionEnd);
 }
 
 /**
@@ -165,6 +168,7 @@ function render() {
             || groups.find((item) => item.items.some((variant) => variant.id === name || variant.templateIds?.includes(name)));
         const aliases = direct ? [] : groups.filter((item) => item.items.some((variant) => variant.aliases?.includes(name)));
         const group = direct || (aliases.length === 1 && aliases[0]);
+        const pageContent = el('item-page-content');
         const scroll = el('item-page-scroll');
 
         if (group) {
@@ -175,7 +179,7 @@ function render() {
                 edition: gameEdition,
             });
 
-            scroll.replaceChildren(page);
+            pageContent.replaceChildren(page);
             el('item-sections').replaceChildren(...[...page.querySelectorAll('[data-item-section]')].map((heading) =>
                 button(heading.textContent, () => {
                     heading.scrollIntoView({ block: 'start' });
@@ -186,13 +190,13 @@ function render() {
 
             missing.id = 'item-page-title';
             missing.tabIndex = -1;
-            scroll.replaceChildren(missing);
+            pageContent.replaceChildren(missing);
 
             for (const match of aliases) {
                 const paragraph = node('p');
 
                 paragraph.append(itemLink(match.name, gameEdition, match.name));
-                scroll.append(paragraph);
+                pageContent.append(paragraph);
             }
 
             el('item-sections').replaceChildren();
@@ -357,10 +361,8 @@ for (const id of ['legacy', 'sort', 'acquisition', 'region', 'crafting', 'gear']
     el(id).addEventListener('change', render);
 }
 
-el('search').addEventListener('input', render);
-
 for (const event of ['input', 'compositionend']) {
-    el('item-search').addEventListener(event, searchFromItem);
+    el('search').addEventListener(event, handleSearch);
 }
 
 el('clear').addEventListener('click', () => {

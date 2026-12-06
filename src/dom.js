@@ -59,37 +59,6 @@ function itemLink(name, edition, label, cls) {
 }
 
 /**
- * Build an icon frame using the atlas coordinates supplied by the miner.
- *
- * @param {Array<string|number>|null|undefined} sprite - Atlas filename and crop coordinates.
- * @param {boolean} [small] - Whether to use the smaller icon frame.
- * @returns {HTMLElement} The sprite frame or neutral marker.
- */
-function art(sprite, small = false) {
-    const frame = node('span', null, small ? 'mini art' : 'art');
-
-    frame.setAttribute('aria-hidden', 'true');
-
-    if (!sprite) {
-        frame.textContent = '✧';
-
-        return frame;
-    }
-
-    const [sheet, x, y, width, height] = sprite;
-    const tile = node('span', null, 'tile');
-
-    tile.style.backgroundImage = `url("${import.meta.env.BASE_URL}assets/${sheet}")`;
-    tile.style.width = `${width}px`;
-    tile.style.height = `${height}px`;
-    tile.style.setProperty('--sprite-fit', 64 / Math.max(width, height));
-    tile.style.backgroundPosition = `${-x}px ${-y}px`;
-    frame.append(tile);
-
-    return frame;
-}
-
-/**
  * Create an action button with its click handler.
  *
  * @param {string|null} text - Text to place in the element.
@@ -122,4 +91,4 @@ function onOpen(details, build) {
     });
 }
 
-export { el, collator, node, art, button, onOpen, itemLink, itemUrl };
+export { el, collator, node, button, onOpen, itemLink, itemUrl };
