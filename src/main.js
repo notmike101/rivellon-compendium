@@ -2,9 +2,11 @@ import './styles.css';
 import './view/scrollbar.js';
 import { chapters, craftingUses, currentIndex, recipeInChapter, relatedSkillbooks, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
-import { dataError, searchText } from './data.js';
+import { initCharacters } from './characters.js';
+import { damageRules, dataError, searchText } from './data.js';
 import { art, button, el, itemUrl, node } from './dom.js';
 import { addonModules, content, disabledAddons, gearFilter } from './filters.js';
+import { initCombat } from './view/combat.js';
 import { closeInspector } from './view/inspector.js';
 import { itemCard, itemPage } from './view/item.js';
 
@@ -362,6 +364,16 @@ el('clear').addEventListener('click', () => {
     el('search').focus();
 });
 el('addon-options').addEventListener('addonchange', render);
+initCharacters(() => {
+    if (!itemView.hidden) {
+        const scroll = el('item-page-scroll');
+        const position = scroll.scrollTop;
+
+        render();
+        scroll.scrollTop = position;
+    }
+}, () => damageRules[edition.value || 'Definitive Edition']);
+initCombat(edition);
 
 if (dataError) {
     el('status').textContent = 'Compendium data unavailable';

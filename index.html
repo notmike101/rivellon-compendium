@@ -26,8 +26,167 @@
         <label id="legacy-option" hidden><input id="legacy" type="checkbox" checked> Include Classic legacy definitions</label>
       </div>
     </details>
+    <button id="character-settings" class="character-settings" type="button" aria-haspopup="dialog">Character profiles</button>
+    <button id="combat-reference" class="character-settings" type="button" aria-haspopup="dialog">Combat</button>
   </div>
 </header>
+<dialog id="character-dialog" aria-labelledby="character-title">
+  <form id="character-form">
+    <header class="character-header"><h2 id="character-title">Character profiles</h2><button id="close-characters" type="button">Close</button></header>
+    <div class="character-actions"><label>Active character <select id="active-character"></select></label><button id="new-character" type="button">New profile</button></div>
+    <p class="character-note">Profiles are saved in this browser. Ranges show one hit before target armour, resistances, and secondary effects.</p>
+    <fieldset id="character-fields" hidden>
+      <legend>Character stats</legend>
+      <label>Profile name <input name="name" required maxlength="60"></label>
+      <div id="character-stats" class="character-grid"></div>
+      <details><summary>Combat abilities</summary><div id="combat-stats" class="character-grid"></div>
+        <p id="indirect-combat"></p>
+        <p>Points that affect healing, summons, movement, or defence are saved with the profile.</p>
+      </details>
+      <details><summary>Combat conditions</summary>
+        <div id="condition-stats" class="character-grid"></div>
+        <div class="character-grid">
+          <label>Attack position <select name="Position"><option value="level">Level ground</option><option value="high">High ground</option><option value="low">Low ground</option></select></label>
+          <label>Weapon setup <select name="Setup"><option value="single">Single weapon</option><option value="dual">Dual wielding</option></select></label>
+          <label><input type="checkbox" name="Savage Sortilege"> Savage Sortilege</label>
+        </div>
+      </details>
+      <details><summary>Equipped weapon damage</summary>
+        <p>Enter the total basic attack range from the character sheet for weapon-based skills.</p>
+        <div id="weapon-stats" class="character-grid"></div>
+      </details>
+      <div class="character-actions"><button type="submit">Save profile</button><button id="delete-character" type="button">Delete profile</button></div>
+    </fieldset>
+    <p id="character-status" role="status"></p>
+  </form>
+</dialog>
+<dialog id="combat-dialog" aria-labelledby="combat-title">
+  <div class="combat-reference">
+    <header class="character-header"><h2 id="combat-title">Combat reference</h2><button id="close-combat" type="button">Close</button></header>
+    <div class="character-grid"><label>Find an attack <input id="combat-search" type="search"></label><label>Attack <select id="combat-attack" size="7"></select></label></div>
+    <div id="combat-properties" class="combat-properties"></div>
+    <details id="native-roll" hidden>
+      <summary>Check damage with known inputs</summary>
+      <p class="character-note">Uses the verified skill-roll instructions. Enter the effective values for the attacker or summon. The range ends before later combat bonuses and target defences.</p>
+      <div class="character-grid">
+        <label>Damage source <input id="roll-base" type="number" min="0" max="1000000" step="1"></label>
+        <label>Attribute multiplier (%) <input id="roll-attribute" type="number" min="0" max="1000" value="100"></label>
+        <label>Extra multiplier 1 (%) <input id="roll-first" type="number" min="0" max="1000" value="100"></label>
+        <label>Extra multiplier 2 (%) <input id="roll-second" type="number" min="0" max="1000" value="100"></label>
+        <label>Post-roll boost (%) <input id="roll-boost" type="number" min="-100" max="1000" value="0"></label>
+        <label>Damage-type ability bonus (%) <input id="roll-element" type="number" min="-100" max="1000" value="0"></label>
+      </div>
+      <output id="roll-result" aria-live="polite"></output>
+    </details>
+    <details id="weapon-roll" hidden>
+      <summary>Check weapon or status damage</summary>
+      <p id="weapon-roll-help" class="character-note"></p>
+      <div id="weapon-level-controls" class="character-grid" hidden>
+        <label>Effective level <input id="weapon-roll-level" type="number" min="1" max="35"></label>
+        <label><span id="weapon-roll-type-label">Damage type</span><select id="weapon-roll-type" aria-labelledby="weapon-roll-type-label"></select></label>
+      </div>
+      <p id="weapon-level-source" class="character-note" hidden></p>
+      <p id="weapon-item-roll-help" class="character-note" hidden>Choose damage bonuses you see on a rolled weapon to include them in its endpoints.</p>
+      <div id="weapon-item-rolls" class="character-grid" hidden>
+        <label>Rolled base damage <select id="weapon-base-bonus"></select></label>
+        <label>Rolled damage type <select id="weapon-type-bonus"></select></label>
+      </div>
+      <div class="character-grid">
+        <label>Component minimum <input id="weapon-roll-low" type="number" min="0" max="1000000"></label>
+        <label>Component maximum <input id="weapon-roll-high" type="number" min="0" max="1000000"></label>
+        <label id="weapon-roll-bonus-label">Damage-type ability bonus (%) <input id="weapon-roll-bonus" type="number" min="-100" max="1000" value="0"></label>
+      </div>
+      <details id="weapon-roll-component">
+        <summary>Build an unresolved damage component</summary>
+        <p class="character-note">Use the base component endpoints after level scaling and before these modifiers. Leave this closed when the endpoints already include the component bonuses.</p>
+        <div class="character-grid">
+          <label>Component boost (%) <input id="weapon-roll-boost" type="number" min="-100" max="1000" value="0"></label>
+          <label>Damage from base component (%) <input id="weapon-roll-percent" type="number" min="0" max="1000" value="0"></label>
+        </div>
+      </details>
+      <output id="weapon-roll-result" aria-live="polite"></output>
+    </details>
+    <details id="combat-scenario" hidden>
+      <summary>Active effects and target defences</summary>
+      <p class="character-note">Use effective attacker endpoints and the target’s current armour and resistances. If a buff or status is already reflected in those values, leave it off here.</p>
+      <label id="combat-flesh-label"><input id="combat-flesh" type="checkbox"> Flesh Sacrifice</label>
+      <div class="character-grid">
+        <label id="combat-outgoing-label">Other attacker damage boost (%) <input id="combat-outgoing" type="number" min="-100" max="1000" value="0"></label>
+        <label>Incoming damage adjustment (%) <input id="combat-incoming" type="number" min="-100" max="1000" value="0"></label>
+        <label id="combat-type-label"><span id="combat-type-name">Damage type</span><select id="combat-type" aria-labelledby="combat-type-name">
+          <option value="">Choose type</option><option>Physical</option><option>Fire</option><option>Air</option>
+          <option>Water</option><option>Earth</option><option>Poison</option><option>Piercing</option>
+          <option>Corrosive</option><option>Magic</option>
+        </select></label>
+        <label><span id="combat-target-status-name">Target status</span><select id="combat-target-status" aria-labelledby="combat-target-status-name"><option value="">None</option><option>Burning</option><option>Wet</option></select></label>
+        <label>Resistance for this type (%) <input id="combat-resistance" type="number" min="-1000" max="1000" value="0"></label>
+        <label>Physical armour <input id="combat-physical" type="number" min="0" max="1000000" value="0"></label>
+        <label>Magic armour <input id="combat-magic" type="number" min="0" max="1000000" value="0"></label>
+      </div>
+      <output id="combat-scenario-result" aria-live="polite"></output>
+      <details id="combat-hit">
+        <summary>Hit and critical rolls</summary>
+        <div class="character-grid">
+          <label><span id="combat-hit-mode-name">Hit rules</span><select id="combat-hit-mode" aria-labelledby="combat-hit-mode-name">
+            <option value="weapon">Weapon hit</option><option value="spell">Spell</option><option value="fixed">No hit or critical roll</option>
+          </select></label>
+          <label data-weapon-hit>Effective accuracy (%) <input id="combat-accuracy" type="number" value="95" min="0" max="1000"></label>
+          <label data-weapon-hit>Target dodge (%) <input id="combat-dodge" type="number" value="0" min="-1000" max="1000"></label>
+          <label data-weapon-hit>Flat hit chance adjustment (%) <input id="combat-hit-adjust" type="number" value="0" min="-100" max="100"></label>
+          <label data-weapon-hit>Hit roll (0–99) <input id="combat-hit-roll" type="number" min="0" max="99"></label>
+          <label data-weapon-hit><input id="combat-duck" type="checkbox"> Target has Duck Duck Goose</label>
+          <label data-weapon-hit>Shield Blocking stat <input id="combat-blocking" type="number" value="0" min="0" max="100"></label>
+          <label data-weapon-hit>Shield block roll (0–99) <input id="combat-block-roll" type="number" min="0" max="99"></label>
+          <label id="combat-savage-label"><input id="combat-savage" type="checkbox"> Savage Sortilege</label>
+          <label data-critical>Effective critical chance (%) <input id="combat-critical-chance" type="number" value="0" min="0" max="100"></label>
+          <label data-critical>Critical damage (%) <input id="combat-critical-damage" type="number" value="150" min="100" max="1000"></label>
+          <label data-critical>Critical roll (0–99) <input id="combat-critical-roll" type="number" min="0" max="99"></label>
+          <label data-critical><input id="combat-force-critical" type="checkbox"> Guaranteed critical</label>
+          <label>Other per-hit bonus (%) <input id="combat-hit-bonus" type="number" value="0" min="-100" max="1000"></label>
+        </div>
+        <p class="character-note">Leave the rolls blank to compare outcomes. Use the attacker’s effective stats and the target’s dodge for this attack.</p>
+        <output id="combat-hit-result" aria-live="polite"></output>
+      </details>
+      <details id="combat-mixed">
+        <summary>Additional damage components</summary>
+        <p class="character-note">Enter the other components of the same hit before critical damage and target defences.</p>
+        <div id="combat-extra-components"></div>
+        <button id="combat-load-components" type="button" hidden>Load other weapon damage types</button>
+        <button id="combat-add-component" type="button">Add damage component</button>
+      </details>
+      <details id="combat-strikes">
+        <summary>Independent strikes</summary>
+        <div class="character-grid">
+          <label>Strike count <input id="combat-strike-count" type="number" min="1" max="20" value="1"></label>
+        </div>
+        <p class="character-note">Choose a target for each strike. Each keeps its own armour between hits. Enter damage before critical bonuses and defences in the order shown, or leave it blank to use the range. Configure other targets under Damage transfers.</p>
+        <p id="combat-strike-types" class="character-note"></p>
+        <div id="combat-strike-rows"></div>
+        <ol id="combat-strike-results" aria-live="polite"></ol>
+      </details>
+      <details id="combat-redirect">
+        <summary>Damage transfers</summary>
+        <div class="character-grid">
+          <label><span id="combat-transfer-name">Transfer effect</span><select id="combat-transfer" aria-labelledby="combat-transfer-name">
+            <option value="">None</option><option value="guardian">Guardian Angel</option><option value="shackles">Shackles of Pain</option>
+          </select></label>
+          <label><span id="combat-transfer-target-name">Target 1 recipient</span><select id="combat-transfer-target" aria-labelledby="combat-transfer-target-name"></select></label>
+          <label><span id="combat-route-name">Damage event</span><select id="combat-route" aria-labelledby="combat-route-name">
+            <option value="hit">Normal hit</option><option value="direct">Direct damage or status tick</option>
+          </select></label>
+        </div>
+        <p class="character-note">Set the active links and effective defences for the characters involved. Enter their resistances in damage-component order, separated by commas. Blank entries use 0%.</p>
+        <fieldset class="combat-strike"><legend>Target 2</legend><div class="character-grid">
+          <label>Recipient physical armour <input id="combat-recipient-physical" type="number" min="0" max="1000000" value="0"></label>
+          <label>Recipient magic armour <input id="combat-recipient-magic" type="number" min="0" max="1000000" value="0"></label>
+        </div><div id="combat-other-target"></div></fieldset>
+        <div id="combat-more-targets"></div>
+        <button id="combat-add-target" type="button">Add target</button>
+        <output id="combat-transfer-result" aria-live="polite"></output>
+      </details>
+    </details>
+  </div>
+</dialog>
 <main class="book">
   <aside id="index-contents" class="verso"><div class="contents-inner">
     <h2>Contents</h2><div class="flourish" aria-hidden="true">✧</div>

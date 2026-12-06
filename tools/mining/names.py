@@ -10,10 +10,11 @@ _ENGLISH = "localization/english/english.xml"
 _STATS = re.compile(r"/stats/generated/data/(armor|object|potion|shield|weapon)\.txt$")
 _PREVIEW = ("itemcombopreviewdata.txt", "/itemcomboproperties.txt")
 _PROGRESSION = ("/itemprogressionnames.txt", "/itemprogressionvisuals.txt")
-_FIELDS = {"MapKey", "Name", "Stats", "Type", "TemplateID", "DisplayName", "Description", "Icon", "SkillID", "CanBePickedUp", "StoryItem"}
+_FIELDS = {"MapKey", "Name", "Stats", "Type", "TemplateID", "DisplayName", "Description", "Icon", "SkillID", "CanBePickedUp", "StoryItem",
+           "Equipment", "SkillSet"}
 
 
-def _templates(blob, english):
+def _templates(blob, english, object_type="item"):
     """Read GameObjects rows from DOS2's extended, uncompressed LSF v3 tables."""
     magic, version, _, strings, sc, nodes, nc, attrs, ac, values, vc, flags, extended = (
         struct.unpack_from("<4s12I", blob)
@@ -66,7 +67,7 @@ def _templates(blob, english):
             if active:
                 yield active
             row = attributes(index)
-            active = row if row.get("Type") == "item" and row.get("MapKey") else None
+            active = row if row.get("Type") == object_type and row.get("MapKey") else None
             active_node = number
         elif active and keys.get(kind) == "Attributes" and parent >= 0 and keys.get(nodes[parent][0]) == "Action":
             container = nodes[parent][1]

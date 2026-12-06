@@ -189,7 +189,7 @@ def legacy_recipes(text, lookup):
 
 def build(root):
     from names import resolver
-    from item_stats import item_details
+    from item_stats import damage_rules, item_details
     from catalog import build_catalog
     from placements import placements
     from loot import loot_sources
@@ -197,6 +197,8 @@ def build(root):
     edition_sprites = json.loads((HERE/'icon-map.json').read_text(encoding='utf-8-sig'))
     rows, evidence = [], []
     item_data = {}
+    damage_data = {}
+    attacks = {}
     catalogs = {}
     table_owners = {}
     for edition, subdir in [('Definitive Edition', 'DefEd/Data'), ('Classic', 'Data')]:
@@ -245,7 +247,8 @@ def build(root):
         tables_by_item = loot_sources(virtual, {}, lookup)
         table_owners[edition] = owners
         catalogs[edition] = build_catalog(rows[first_row:], files, lookup, sprites, [placed, scripted, tables_by_item], MODULES)
-        item_data[edition] = item_details(rows[first_row:], files, lookup, sprites, catalogs[edition], virtual)
+        item_data[edition], attacks[edition] = item_details(rows[first_row:], files, lookup, sprites, catalogs[edition], virtual)
+        damage_data[edition] = damage_rules(files)
         print(edition, len(catalogs[edition]), "item variants")
     assert all(r['name'] and r['ingredients'] for r in rows)
     source_values = {None: 0}
@@ -269,6 +272,8 @@ def build(root):
     datasets = {
         "recipes": rows,
         "items": item_data,
+        "damage": damage_data,
+        "attacks": attacks,
         "catalog": catalogs,
         "acquisition": {"strings": list(source_values), "owners": encoded_owners},
     }

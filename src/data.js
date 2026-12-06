@@ -16,14 +16,14 @@ async function loadDataset(name) {
     return response.json();
 }
 
-const datasets = await Promise.all(['recipes', 'catalog', 'items', 'acquisition'].map(loadDataset)).catch((error) => {
+const datasets = await Promise.all(['recipes', 'catalog', 'items', 'acquisition', 'damage', 'attacks'].map(loadDataset)).catch((error) => {
     console.error(error);
 
     return null;
 });
 
 const dataError = datasets === null;
-const [records, rawCatalog, itemInfo, acquisition] = datasets || [[], {}, {}, { strings: [], owners: {} }];
+const [records, rawCatalog, itemInfo, acquisition, damageRules = {}, attacks = {}] = datasets || [[], {}, {}, { strings: [], owners: {} }];
 const { strings: sourceText, owners: rawOwners } = acquisition;
 const catalog = Object.entries(rawCatalog).flatMap(([edition, items]) =>
     Object.values(items).map((item) => ({ ...item, edition, sources: item.sources || [] })));
@@ -94,3 +94,4 @@ function searchText(value) {
 }
 
 export { dataError, itemInfo, records, catalog, decodeSource, ownerGroups, sourceAddonNames, actorNames, regionNames, sourceTypes, sourceKeys, sourceText, searchText };
+export { attacks, damageRules };

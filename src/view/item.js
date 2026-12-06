@@ -3,6 +3,7 @@ import { itemInfo } from '../data.js';
 import { art, itemLink, node, onOpen } from '../dom.js';
 import { acquisitionDetails } from './acquisition.js';
 import { appendProperties, inspectable } from './inspector.js';
+import { configureRunes } from './loadout.js';
 import { method, outputLabel, variantLabel } from './recipe.js';
 
 /**
@@ -103,7 +104,10 @@ function variantDetails(variants) {
         onOpen(detail, () => {
             const panel = node('div', null, 'item-properties');
 
-            appendProperties(panel, itemData);
+            configureRunes(detail, itemData, item, item.edition, (runes) => {
+                panel.replaceChildren();
+                appendProperties(panel, itemData, item.edition, runes);
+            });
 
             if (!panel.childElementCount) {
                 panel.append(node('p', 'No additional properties recorded.', 'property-empty'));
@@ -195,13 +199,17 @@ function itemPage(group, { uses, skillbooks, edition }) {
     const overview = node('section', null, 'item-page-section');
     const sheet = node('section', null, 'item-properties');
 
-    appendProperties(sheet, info);
+    overview.append(sectionHeading('Item properties'));
+    configureRunes(overview, info, representative?.item, representative?.edition, (runes) => {
+        sheet.replaceChildren();
+        appendProperties(sheet, info, representative?.edition, runes);
+    });
 
     if (!sheet.childElementCount) {
         sheet.append(node('p', 'No additional properties recorded.', 'property-empty'));
     }
 
-    overview.append(sectionHeading('Item properties'), sheet);
+    overview.append(sheet);
     page.append(overview);
 
     const variants = group.items.filter((item) => item.id !== representative?.item.id || item.edition !== representative.edition);
