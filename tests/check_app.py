@@ -282,8 +282,17 @@ with sync_playwright() as pw:
     haste = open_item("Haste Scroll")
     assert haste.locator(".dossier-records .method:not(.acquisition):visible").count() > 0
     assert haste.locator(".acquisition").count()==1
+    page.locator("#item-search").focus()
+    page.keyboard.type("Toy")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("Toy")
+    expect(page.locator("#chapter")).to_have_text("All items")
+    expect(entries.get_by_role("link",name="Toy Crossbow",exact=True)).to_be_visible()
+    page.go_back()
+    expect(haste.get_by_role("heading",name="Haste Scroll",exact=True,level=2)).to_be_visible()
     return_to_index()
     expect(page.locator("#chapter")).to_have_text("Scrolls")
+    expect(search).to_have_value("Haste Scroll")
     search.fill("")
     nav.locator('[data-category="Weapons"]').click()
     page.get_by_label("Weapon type").select_option("Staff")

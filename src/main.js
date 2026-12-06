@@ -60,6 +60,7 @@ function renderRoute(restore = false) {
     render();
 
     if (name) {
+        el('item-search').value = '';
         el('item-page-title').focus({ preventScroll: true });
     } else if (snapshot) {
         pane.scrollTop = snapshot.scrollTop;
@@ -67,6 +68,35 @@ function renderRoute(restore = false) {
 
         (link || el('search')).focus({ preventScroll: true });
     }
+}
+
+/**
+ * Continue a query from the item page in the index.
+ *
+ * @param {InputEvent|CompositionEvent} event - Search input or completed text composition.
+ */
+function searchFromItem(event) {
+    const itemSearch = el('item-search');
+    const query = itemSearch.value;
+
+    if (itemView.hidden || event.isComposing || !query.trim()) {
+        return;
+    }
+
+    const search = el('search');
+    const { selectionStart, selectionEnd } = itemSearch;
+
+    selected = '';
+
+    for (const id of ['acquisition', 'region', 'crafting']) {
+        el(id).value = '';
+    }
+
+    search.value = query;
+    history.pushState(null, '', location.pathname);
+    renderRoute();
+    search.focus({ preventScroll: true });
+    search.setSelectionRange(selectionStart, selectionEnd);
 }
 
 /**
@@ -296,6 +326,11 @@ for (const id of ['legacy', 'sort', 'acquisition', 'region', 'crafting', 'gear']
 }
 
 el('search').addEventListener('input', render);
+
+for (const event of ['input', 'compositionend']) {
+    el('item-search').addEventListener(event, searchFromItem);
+}
+
 el('clear').addEventListener('click', () => {
     selected = '';
     edition.value = 'Definitive Edition';

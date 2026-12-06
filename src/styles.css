@@ -298,6 +298,11 @@ button:disabled{cursor:default}
   text-underline-offset: .2em;
 }
 #back-to-index::before { content: "‹ "; }
+.item-contents .search-box {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 7px;
+}
 #item-sections { display: grid; gap: 1px; }
 #item-sections button {
   padding: 6px 4px;
