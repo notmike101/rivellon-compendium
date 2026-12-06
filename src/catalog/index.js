@@ -13,6 +13,33 @@ const chapterArt = {
     Materials: 'Long Branch', 'Books & Notes': 'Book',
 };
 const variants = new Map(catalog.map((item) => [`${item.edition}|${item.id}`, item]));
+const namesByEdition = new Map();
+
+for (const item of catalog) {
+    const key = `${item.edition}|${item.name.trim().toLowerCase()}`;
+    const names = namesByEdition.get(key) || [];
+
+    names.push(item);
+    namesByEdition.set(key, names);
+}
+
+/**
+ * Find an available recipe ingredient by game ID or its recorded display name.
+ *
+ * @param {string} edition - Game edition that supplies the recipe.
+ * @param {string} name - Ingredient or accepted alternative name.
+ * @param {string} [id] - Ingredient game ID, when available.
+ * @returns {object|undefined} The linked item, if the catalog has a matching record.
+ */
+function ingredientItem(edition, name, id) {
+    const exact = variants.get(`${edition}|${id}`);
+
+    if (exact && !disabledAddons.has(exact.addon)) {
+        return exact;
+    }
+
+    return namesByEdition.get(`${edition}|${name.trim().toLowerCase()}`)?.find((item) => !disabledAddons.has(item.addon));
+}
 
 /**
  * Resolve a recipe output against its own edition's catalog.
@@ -227,4 +254,4 @@ function currentIndex(edition, acquisition, region, gear, chapter, legacy) {
     return indexedGroups;
 }
 
-export { chapters, resultItem, recipeInChapter, symbols, currentIndex, craftingUses };
+export { chapters, resultItem, recipeInChapter, symbols, currentIndex, craftingUses, ingredientItem };

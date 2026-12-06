@@ -1,6 +1,6 @@
 import { resultItem } from '../catalog/index.js';
 import { itemInfo } from '../data.js';
-import { art, node, onOpen } from '../dom.js';
+import { art, itemLink, node, onOpen } from '../dom.js';
 import { acquisitionDetails } from './acquisition.js';
 import { appendProperties } from './inspector.js';
 import { method, outputLabel, variantLabel } from './recipe.js';
@@ -27,17 +27,6 @@ function preview(group, gear = '') {
 }
 
 /**
- * Build the shareable route for a named item in the selected edition.
- *
- * @param {string} name - Displayed catalog name.
- * @param {string} edition - Active edition, or an empty string for all editions.
- * @returns {string} Relative URL that works on a static host.
- */
-function itemUrl(name, edition) {
-    return `?${new URLSearchParams({ item: name, edition })}`;
-}
-
-/**
  * Render one compact search result with an icon, item name, and preview.
  *
  * @param {object} group - Named item group.
@@ -47,7 +36,7 @@ function itemUrl(name, edition) {
  */
 function itemCard(group, edition, gear) {
     const card = node('article', null, 'item-card');
-    const link = node('a', null, 'item-head');
+    const link = itemLink(group.name, edition, null, 'item-head');
     const heading = node('div');
     const { info, sprite } = preview(group, gear);
     const skill = info.skills?.[0];
@@ -56,8 +45,6 @@ function itemCard(group, edition, gear) {
 
     card.dataset.category = group.categories[0];
     card.tabIndex = -1;
-    link.href = itemUrl(group.name, edition);
-    link.dataset.itemLink = '';
     link.setAttribute('aria-label', group.name);
     heading.append(node('h3', group.name), node('span', category, 'rubric'));
     link.append(art(sprite), heading);
@@ -153,10 +140,8 @@ function usesSection(uses, edition) {
 
     for (const use of uses) {
         const row = node('li');
-        const link = node('a');
+        const link = itemLink(use.name, edition);
 
-        link.href = itemUrl(use.name, edition);
-        link.dataset.itemLink = '';
         link.append(art(use.sprite, true), node('span', use.name));
         row.append(link);
 
@@ -241,4 +226,4 @@ function itemPage(group, uses, edition) {
     return page;
 }
 
-export { itemCard, itemPage, itemUrl };
+export { itemCard, itemPage };

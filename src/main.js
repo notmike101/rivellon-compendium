@@ -3,10 +3,10 @@ import './view/scrollbar.js';
 import { chapters, craftingUses, currentIndex, recipeInChapter, symbols } from './catalog/index.js';
 import { closeSpelling, matchingGroups } from './catalog/search.js';
 import { dataError, searchText } from './data.js';
-import { art, button, el, node } from './dom.js';
+import { art, button, el, itemUrl, node } from './dom.js';
 import { addonModules, content, disabledAddons, gearFilter } from './filters.js';
 import { closeInspector } from './view/inspector.js';
-import { itemCard, itemPage, itemUrl } from './view/item.js';
+import { itemCard, itemPage } from './view/item.js';
 
 let selected = '';
 const pageTitle = document.title;
@@ -314,6 +314,7 @@ document.querySelector('.book').addEventListener('click', (event) => {
     }
 
     history.pushState({ fromIndex: indexSteps }, '', link.href);
+    followEdition();
     renderRoute();
 });
 el('back-to-index').addEventListener('click', (event) => {

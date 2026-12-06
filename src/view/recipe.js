@@ -1,4 +1,5 @@
-import { art, el, node } from '../dom.js';
+import { ingredientItem } from '../catalog/index.js';
+import { art, el, itemLink, node, onOpen } from '../dom.js';
 import { inspectable } from './inspector.js';
 
 /**
@@ -121,6 +122,25 @@ function outputLabel(item) {
 }
 
 /**
+ * Render a recipe input as a single link around its icon and name.
+ *
+ * @param {object|undefined} item - Catalog item for the input, if mapped.
+ * @param {string} label - Recipe display name with any quantity or qualifier.
+ * @returns {HTMLElement} The linked input or an unlinked ingredient label.
+ */
+function ingredientLabel(item, label) {
+    if (!item) {
+        return node('span', label, 'method-item-name');
+    }
+
+    const link = itemLink(item.name, item.edition, null, 'method-item-name ingredient-link');
+
+    link.append(art(item.sprite, true), node('span', label));
+
+    return link;
+}
+
+/**
  * Build the ingredients, results, effects, and provenance for a recipe.
  *
  * @param {object} r - Crafting record from the installed game.
@@ -137,18 +157,31 @@ function methodDetails(r, options) {
 
     for (const { ingredient: i, count } of ingredientAmounts(r)) {
         const li = node('li');
-        const name = node('span', (count > 1 ? `${count} × ` : '') + i.name, 'method-item-name');
+        const category = i.alternatives?.length;
+        const item = category ? undefined : ingredientItem(r.edition, i.name, i.id);
 
-        li.append(name);
+        li.append(ingredientLabel(item, (count > 1 ? `${count} × ` : '') + i.name));
 
         if (ingredientUse[i.action]) {
             li.append(node('span', ingredientUse[i.action], 'ingredient-use'));
         }
 
-        if (i.alternatives?.length) {
+        if (category) {
             const examples = node('details', null, 'ingredient-options');
 
-            examples.append(node('summary', `Accepted items (${i.alternatives.length})`), node('p', i.alternatives.join(', ')));
+            examples.append(node('summary', `Accepted items (${category})`));
+            onOpen(examples, () => {
+                const alternatives = node('ul', null, 'ingredient-alternatives');
+
+                for (const name of i.alternatives) {
+                    const row = node('li');
+
+                    row.append(ingredientLabel(ingredientItem(r.edition, name), name));
+                    alternatives.append(row);
+                }
+
+                examples.append(alternatives);
+            });
             li.append(examples);
         }
 

@@ -229,6 +229,12 @@ with sync_playwright() as pw:
     expect(bone.get_by_role("heading",name="What you need")).to_be_visible()
     expect(bone.get_by_text("Kept after crafting")).to_be_visible()
     expect(bone.get_by_role("heading",name="What you get")).to_be_visible()
+    mortar = bone.get_by_role("link",name="Mortar And Pestle",exact=True)
+    expect(mortar.locator(".tile")).to_have_count(1)
+    mortar.locator(".art").click()
+    expect(detail.get_by_role("heading",name="Mortar And Pestle",exact=True,level=2)).to_be_focused()
+    page.go_back()
+    expect(detail.get_by_role("heading",name="Bonedust",exact=True,level=2)).to_be_visible()
     recipe = records.locator(".recipe").first
     expect(recipe.get_by_text("Recipe ID",exact=False)).to_be_hidden()
     recipe.get_by_text("Game data",exact=True).click()
@@ -240,6 +246,14 @@ with sync_playwright() as pw:
     bone.get_by_role("link",name="Pixie Dust",exact=True).click()
     return_to_index()
     expect(search).to_have_value("Bonedust")
+    search.fill("Small Flame Rune")
+    rune = open_item("Small Flame Rune")
+    wood = rune.get_by_text("Wood",exact=True).first.locator("..")
+    expect(wood.get_by_role("link",name="Wood",exact=True)).to_have_count(0)
+    wood.locator("summary").click()
+    wood.get_by_role("link",name="Long Branch",exact=True).click()
+    expect(detail.get_by_role("heading",name="Long Branch",exact=True,level=2)).to_be_visible()
+    return_to_index()
     controls = [page.locator(selector).bounding_box() for selector in ("#edition", "#content-label")]
     assert abs((controls[0]["y"]+controls[0]["height"]/2) - (controls[1]["y"]+controls[1]["height"]/2)) < 1
 

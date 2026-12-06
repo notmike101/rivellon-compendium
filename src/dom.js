@@ -30,6 +30,35 @@ function node(tag, text, cls) {
 }
 
 /**
+ * Build a relative URL for a named item and edition.
+ *
+ * @param {string} name - Displayed catalog name.
+ * @param {string} edition - Active edition, or an empty string for all editions.
+ * @returns {string} Item page URL.
+ */
+function itemUrl(name, edition) {
+    return `?${new URLSearchParams({ item: name, edition })}`;
+}
+
+/**
+ * Create an item link that supports both in-app and native link navigation.
+ *
+ * @param {string} name - Catalog name used by the item route.
+ * @param {string} edition - Game edition for the item page.
+ * @param {string|null} [label] - Optional displayed text.
+ * @param {string} [cls] - Optional class for the link.
+ * @returns {HTMLAnchorElement} Item link.
+ */
+function itemLink(name, edition, label, cls) {
+    const link = node('a', label, cls);
+
+    link.href = itemUrl(name, edition);
+    link.dataset.itemLink = '';
+
+    return link;
+}
+
+/**
  * Build an icon frame using the atlas coordinates supplied by the miner.
  *
  * @param {Array<string|number>|null|undefined} sprite - Atlas filename and crop coordinates.
@@ -93,4 +122,4 @@ function onOpen(details, build) {
     });
 }
 
-export { el, collator, node, art, button, onOpen };
+export { el, collator, node, art, button, onOpen, itemLink, itemUrl };

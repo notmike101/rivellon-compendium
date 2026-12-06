@@ -143,6 +143,15 @@ def build_catalog(rows, files, lookup, sprites, scans, module_names):
             record["name"] = i["name"]
             if i.get("sprite"):
                 record["sprite"] = i["sprite"]
+        for ingredient in r["ingredients"]:
+            key = ingredient["id"]
+            template = templates.get(key, {})
+            stat = template.get("Stats")
+            module = lookup.stats_modules.get(stat or key, template.get("Module", ""))
+            if (key not in records and key not in aliases and not ingredient.get("alternatives")
+                    and entries.get(stat or key, ("",))[0] in ITEM_TYPES
+                    and campaign_module(module) and lookup(key) != key):
+                register(key, module, stat)
 
     by_sources = defaultdict(dict)
     for records_by_item in scans:

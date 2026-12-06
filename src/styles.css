@@ -128,6 +128,24 @@ button:disabled{cursor:default}
 .ingredient-use{display:block;color:#5d4835;font-size:.79rem;font-weight:400}
 .ingredient-options summary,.method-source summary{color:#682829;font-size:.79rem}
 .ingredient-options p{font-size:.79rem}
+.ingredient-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wine);
+  text-decoration-color: #9b714c;
+  text-underline-offset: .2em;
+  overflow-wrap: anywhere;
+}
+.ingredient-link .mini.art { display: grid; }
+.ingredient-alternatives {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  list-style: none;
+  gap: 2px 10px;
+  padding: 3px 0 0;
+  margin: 0;
+}
 .method-source{border-top:1px solid var(--line);margin-top:7px;padding-top:4px;color:#5d4835;font-size:.79rem}
 .method-output .output-item{display:flex;align-items:center;gap:5px;min-height:24px}
 .method-output .output-item+.output-item{margin-top:3px}
