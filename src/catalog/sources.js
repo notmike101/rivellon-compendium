@@ -1,4 +1,4 @@
-import { actorNames, decodeSource, ownerGroups, searchText, sourceText, sourceTypes } from '../data.js';
+import { actorNames, decodeSource, ownerGroups, sourceText, sourceTypes } from '../data.js';
 import { disabledAddons } from '../filters.js';
 
 /**
@@ -40,7 +40,7 @@ function sourceMatches(s, acquisition, region) {
 }
 
 /**
- * Index relevant loot-table owners and their searchable names.
+ * Index relevant loot-table owners.
  *
  * @param {string} acquisition - Selected acquisition kind, or an empty string.
  * @param {string} region - Selected region, or an empty string.
@@ -54,9 +54,8 @@ function tableRoutes(acquisition, region) {
             const owners = rows.filter((r) => !disabledAddons.has(r.addon)
                 && !(r.kind === 'Purchased' && /^(?:dead\b|purged corpse\b)/i.test(r.name || ''))
                 && sourceMatches(r, acquisition === 'Loot table' ? '' : acquisition, region));
-            const text = searchText([...new Set(owners.flatMap((r) => [sourceName(r), r.region]).filter(Boolean))].join(' '));
 
-            info.set(`${edition}|${name}`, { owners, text, kinds: new Set(owners.map((r) => r.kind)) });
+            info.set(`${edition}|${name}`, { owners, kinds: new Set(owners.map((r) => r.kind)) });
         }
     }
 
@@ -64,7 +63,7 @@ function tableRoutes(acquisition, region) {
 }
 
 /**
- * Attach unique acquisition records and searchable names to an item group.
+ * Attach unique acquisition records to an item group.
  *
  * @param {object} group - Named item with its visible variants.
  * @param {Map} routes - Loot-table owners selected by acquisition and region.
@@ -73,8 +72,6 @@ function tableRoutes(acquisition, region) {
  */
 function indexAcquisition(group, routes, acquisition, region) {
     const joined = new Set();
-    const searchWords = new Set([group.name, ...group.categories, ...group.items.map((item) => item.id)]);
-    const routeTexts = new Set();
 
     group.direct = [];
     group.tables = [];
@@ -100,10 +97,6 @@ function indexAcquisition(group, routes, acquisition, region) {
 
                 group.tables.push({ source, owners: route?.owners || [] });
 
-                if (route?.text) {
-                    routeTexts.add(route.text);
-                }
-
                 for (const kind of route?.kinds || []) {
                     group.kinds.add(kind);
                 }
@@ -118,14 +111,10 @@ function indexAcquisition(group, routes, acquisition, region) {
 
                 group.direct.push(source);
                 group.kinds.add(source.kind);
-                searchWords.add(sourceName(source));
-                searchWords.add(source.region);
             }
         }
     }
 
-    group.itemText = searchText([...searchWords].join(' '));
-    group.routeTexts = [...routeTexts];
     group.hasAcquisition = group.direct.length > 0 || group.tables.length > 0;
 }
 

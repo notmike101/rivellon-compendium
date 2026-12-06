@@ -1,20 +1,8 @@
-import { catalog, decodeSource, ownerGroups, records, regionNames, searchText, sourceText } from '../data.js';
-import { sourceName } from './sources.js';
+import { catalog, records, searchText } from '../data.js';
 
-/**
- * Collect the player-facing names used to search a recipe.
- *
- * @param {object} r - Crafting record from the installed game.
- * @returns {string[]} Searchable ingredients, results, and recipe labels.
- */
-function recipeSearchWords(r) {
-    return [r.name, r.station, r.module, r.category,
-        ...r.ingredients.flatMap((i) => [i.name, ...(i.alternatives || [])]), ...r.results.map((i) => i.name)];
-}
-
-const searchIndex = new Map(records.map((r) => [r, searchText([
-    ...recipeSearchWords(r), r.id, ...r.ingredients.map((i) => i.id), ...r.results.map((i) => i.id),
-].join(' '))]));
+const ingredientIndex = new Map(records.map((recipe) => [recipe,
+    searchText(recipe.ingredients.flatMap((ingredient) => [ingredient.name, ...(ingredient.alternatives || [])]).join(' ')),
+]));
 
 let wordsByLength;
 
@@ -32,42 +20,20 @@ function spellingWords() {
     /**
      * Add the searchable words in one label to the spelling vocabulary.
      *
-     * @param {string|undefined} value - Text used to build the search index.
+     * @param {string} value - Normalized text from a searchable name.
      */
     const add = (value) => {
-        for (const word of searchText(value || '').match(/[a-z]{4,}/g) || []) {
+        for (const word of value.match(/[a-z]{4,}/g) || []) {
             words.add(word);
         }
     };
 
     for (const item of catalog) {
-        add(item.name);
-
-        for (const codes of item.sources) {
-            if (sourceText[codes[0]] === 'Loot table') {
-                continue;
-            }
-
-            add(sourceName(decodeSource(codes, item.edition)));
-        }
+        add(searchText(item.name));
     }
 
-    for (const recipe of records) {
-        for (const word of recipeSearchWords(recipe)) {
-            add(word);
-        }
-    }
-
-    for (const tables of Object.values(ownerGroups)) {
-        for (const owners of Object.values(tables)) {
-            for (const owner of owners) {
-                add(sourceName(owner));
-            }
-        }
-    }
-
-    for (const region of regionNames) {
-        add(region);
+    for (const ingredients of ingredientIndex.values()) {
+        add(ingredients);
     }
 
     wordsByLength = new Map();
@@ -156,7 +122,7 @@ function closeSpelling(term) {
 }
 
 /**
- * Match each query term against the item, its sources, or a single recipe.
+ * Match each query term against the item name or ingredients in a single recipe.
  *
  * @param {object[]} groups - Item groups in the current index.
  * @param {string[]} terms - Normalized words in the query.
@@ -164,7 +130,7 @@ function closeSpelling(term) {
  * @returns {object[]} Matched groups and the recipes that satisfy their query.
  */
 function matchingGroups(groups, terms, spellings = []) {
-    // Match short terms as whole words in source and recipe text so "toy" does not match "Toyseller".
+    // Match short ingredient terms as whole words to avoid accidental partial matches.
     const matchers = terms.map((term, i) => {
         const word = /^[a-z]{1,3}$/.test(term) ? new RegExp(`\\b${term}\\b`) : null;
 
@@ -175,8 +141,8 @@ function matchingGroups(groups, terms, spellings = []) {
 
     for (const group of groups) {
         const nameMatches = terms.map((term, i) => group.nameText.includes(term) || Boolean(spellings[i]?.test(group.nameText)));
-        const missing = matchers.filter((has, i) => !nameMatches[i] && !has(group.itemText) && !group.routeTexts.some(has));
-        const recipes = missing.length ? group.recipes.filter((r) => missing.every((has) => has(searchIndex.get(r)))) : group.recipes;
+        const missing = matchers.filter((_, i) => !nameMatches[i]);
+        const recipes = missing.length ? group.recipes.filter((r) => missing.every((has) => has(ingredientIndex.get(r)))) : group.recipes;
 
         if (!missing.length || recipes.length) {
             let nameRank = 3;
