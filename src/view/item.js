@@ -1,110 +1,205 @@
 import { resultItem } from '../catalog/index.js';
-import { art, el, node } from '../dom.js';
+import { itemInfo } from '../data.js';
+import { art, node, onOpen } from '../dom.js';
 import { acquisitionDetails } from './acquisition.js';
-import { inspectable } from './inspector.js';
+import { appendProperties } from './inspector.js';
 import { method, outputLabel, variantLabel } from './recipe.js';
 
 /**
- * Build the disclosure for same-name items with distinct game IDs.
+ * Select a representative record for a named group, preferring an ordinary crafted result.
  *
- * @param {object} group - Named item group with recipes, variants, and sources.
- * @returns {HTMLDetailsElement} The item variants disclosure.
+ * @param {object} group - Named item group.
+ * @param {string} [gear] - Equipment type selected in the index.
+ * @returns {object} Preview sprite, metadata, and variant where available.
  */
-function variantDetails(group) {
-    const block = node('details', null, 'method catalog-variants');
+function preview(group, gear = '') {
+    const outputs = group.recipes.flatMap((r) => r.results.filter((i) => i.name === group.name
+        && (!gear || resultItem(r, i)?.gear === gear)).map((item) => ({ item, edition: r.edition })));
+    const variants = group.items.map((item) => ({ item, edition: item.edition }));
+    const representative = outputs.find((o) => o.item.sprite && !variantLabel(o.item.id)) || outputs.find((o) => o.item.sprite)
+        || variants.find((o) => o.item.sprite) || outputs[0] || variants[0];
 
-    block.append(node('summary', `Item variants · ${group.items.length}`));
-    block.addEventListener('toggle', () => {
-        if (!block.open || block.childElementCount > 1) {
-            return;
-        }
-
-        const list = node('ul', null, 'method-body method-list');
-
-        for (const item of group.items) {
-            const line = node('li', null, 'catalog-variant');
-            const icon = item.sprite ? art(item.sprite, true) : null;
-
-            if (icon) {
-                line.append(icon);
-            }
-
-            const name = node('button', variantLabel(item.id) || outputLabel(item) || item.id, 'inspect-trigger');
-
-            name.type = 'button';
-            line.append(name, node('span', item.edition + (item.addon ? ` · ${item.addon}` : ''), 'ingredient-use'));
-            inspectable(name, item, item.edition, { icon });
-            list.append(line);
-        }
-
-        block.append(list);
-    });
-
-    return block;
+    return {
+        info: itemInfo[representative?.edition]?.[representative?.item.id] || {},
+        sprite: representative ? representative.item.sprite : group.recipes.find((r) => r.sprite)?.sprite,
+        representative,
+    };
 }
 
 /**
- * Build the item heading, crafting methods, and acquisition details.
+ * Build the shareable route for a named item in the selected edition.
  *
- * @param {object} group - Named item group with recipes, variants, and sources.
- * @param {object[]} recipes - Recipes associated with the named item.
- * @returns {HTMLElement} The rendered catalog article.
+ * @param {string} name - Displayed catalog name.
+ * @param {string} edition - Active edition, or an empty string for all editions.
+ * @returns {string} Relative URL that works on a static host.
  */
-function entry(group, recipes) {
-    const a = node('article', null, 'item');
-    const title = node('header', null, 'item-head');
-    const caption = node('div');
-
-    caption.append(node('h3', group.name), node('span', group.categories.join(' · '), 'rubric'));
-    a.dataset.category = group.categories[0];
-    const outputs = recipes.flatMap((r) => r.results.filter((i) => i.name === group.name
-        && (!el('gear').value || resultItem(r, i)?.gear === el('gear').value)).map((item) => ({ item, edition: r.edition })));
-    const representative = outputs.find((o) => o.item.sprite && !variantLabel(o.item.id)) || outputs.find((o) => o.item.sprite)
-        || group.items.map((item) => ({ item, edition: item.edition })).find((x) => x.item.sprite) || outputs[0]
-        || (group.items[0] && { item: group.items[0], edition: group.items[0].edition });
-    const sprite = representative?.item.sprite;
-    const icon = art(representative ? sprite : recipes.find((r) => r.sprite)?.sprite);
-
-    if (representative) {
-        const trigger = node('button', group.name, 'inspect-trigger');
-
-        trigger.type = 'button';
-        caption.querySelector('h3').replaceChildren(trigger);
-        const differentVariants = group.items.length > 1 || new Set(outputs.map((o) => `${o.edition}|${o.item.id}`)).size > 1;
-
-        inspectable(trigger, representative.item, representative.edition,
-            { icon, variant: outputLabel(representative.item), differentVariants });
-    }
-
-    if (outputs.length && !sprite) {
-        icon.title = 'No exact icon found in the installed game data';
-        icon.removeAttribute('aria-hidden');
-        icon.setAttribute('role', 'img');
-        icon.setAttribute('aria-label', icon.title);
-    }
-
-    title.append(icon, caption);
-    const methods = node('div', null, 'methods');
-    const recipeNodes = recipes.map((r) => method(r, group.name));
-
-    methods.append(...recipeNodes);
-    group.recipeNodes = recipeNodes;
-
-    if (group.hasAcquisition) {
-        methods.append(acquisitionDetails(group));
-    } else if (!group.craftable && !recipes.length) {
-        methods.append(node('p', 'No acquisition source mapped yet', 'acquisition-missing'));
-    }
-
-    if (group.items.length > 1) {
-        methods.append(variantDetails(group));
-    }
-
-    a.tabIndex = -1;
-    a.style.setProperty('--row-estimate', `${Math.max(52, 29 + recipes.length * 23)}px`);
-    a.append(title, methods);
-
-    return a;
+function itemUrl(name, edition) {
+    return `?${new URLSearchParams({ item: name, edition })}`;
 }
 
-export { entry };
+/**
+ * Render one compact search result with an icon, item name, and preview.
+ *
+ * @param {object} group - Named item group.
+ * @param {string} edition - Current catalog edition.
+ * @param {string} gear - Current equipment filter.
+ * @returns {HTMLElement} Search result card.
+ */
+function itemCard(group, edition, gear) {
+    const card = node('article', null, 'item-card');
+    const link = node('a', null, 'item-head');
+    const heading = node('div');
+    const { info, sprite } = preview(group, gear);
+    const skill = info.skills?.[0];
+    const learnedSpell = skill?.kind === 'Casts skill';
+    const category = info.type || group.categories[0];
+
+    card.dataset.category = group.categories[0];
+    card.tabIndex = -1;
+    link.href = itemUrl(group.name, edition);
+    link.setAttribute('aria-label', group.name);
+    heading.append(node('h3', group.name), node('span', category, 'rubric'));
+    link.append(art(sprite), heading);
+    card.append(link);
+
+    const facts = [
+        info.damage && `${info.damage} damage`,
+        Number.isFinite(skill?.itemAP) && `${skill.itemAP} AP to use`,
+        !learnedSpell && Number.isFinite(skill?.ap) && `${skill.ap} AP`,
+        !learnedSpell && skill?.source > 0 && `${skill.source} Source`,
+        info.rarity,
+        info.weight && `Weight ${info.weight}`,
+        info.value && `Value ${info.value}`,
+    ].filter(Boolean);
+
+    if (facts.length) {
+        const list = node('ul', null, 'card-facts');
+
+        list.append(...facts.map((fact) => node('li', fact)));
+        card.append(list);
+    }
+
+    const description = skill?.description || info.description;
+
+    if (description) {
+        card.append(node('p', description, 'card-description'));
+    }
+
+    return card;
+}
+
+/**
+ * Render other records that share the item's displayed name.
+ *
+ * @param {object[]} variants - Same-name item records.
+ * @returns {HTMLElement} The collection of variant disclosures.
+ */
+function variantDetails(variants) {
+    const section = node('section', null, 'item-page-section');
+    const links = node('div', null, 'item-variants');
+
+    section.append(sectionHeading('Item variants'), links);
+
+    for (const item of variants) {
+        const itemData = itemInfo[item.edition]?.[item.id] || {};
+        const detail = node('details', null, 'method');
+        const parts = [outputLabel(item), itemData.type, item.edition, item.addon].filter(Boolean);
+        const summary = node('summary', parts.join(' · '));
+
+        detail.append(summary);
+        onOpen(detail, () => {
+            const panel = node('div', null, 'item-properties');
+
+            appendProperties(panel, itemData);
+
+            if (!panel.childElementCount) {
+                panel.append(node('p', 'No additional properties recorded.', 'property-empty'));
+            }
+
+            detail.append(panel);
+        });
+        links.append(detail);
+    }
+
+    return section;
+}
+
+/**
+ * Create a section heading the contents can scroll to and focus.
+ *
+ * @param {string} text - Visible section name.
+ * @returns {HTMLHeadingElement} Focusable section heading.
+ */
+function sectionHeading(text) {
+    const heading = node('h3', text);
+
+    heading.dataset.itemSection = '';
+    heading.tabIndex = -1;
+
+    return heading;
+}
+
+/**
+ * Render a full item page, with properties, variant details, methods, and acquisition.
+ *
+ * @param {object} group - Named item group with full edition data.
+ * @returns {HTMLElement} Item dossier.
+ */
+function itemPage(group) {
+    const page = node('article', null, 'item-dossier');
+    const title = node('header', null, 'dossier-heading');
+    const heading = node('div');
+    const name = node('h2', group.name);
+    const { info, sprite, representative } = preview(group);
+    const type = [info.type, representative && outputLabel(representative.item)].filter(Boolean).join(' · ');
+
+    name.id = 'item-page-title';
+    name.tabIndex = -1;
+    heading.append(name, node('p', type || group.categories.join(' · '), 'rubric'));
+    title.dataset.category = group.categories[0];
+    title.append(art(sprite), heading);
+    page.append(title);
+
+    const overview = node('section', null, 'item-page-section');
+    const sheet = node('section', null, 'item-properties');
+
+    appendProperties(sheet, info);
+
+    if (!sheet.childElementCount) {
+        sheet.append(node('p', 'No additional properties recorded.', 'property-empty'));
+    }
+
+    overview.append(sectionHeading('Item properties'), sheet);
+    page.append(overview);
+
+    const variants = group.items.filter((item) => item.id !== representative?.item.id || item.edition !== representative.edition);
+
+    if (variants.length) {
+        page.append(variantDetails(variants));
+    }
+
+    const records = node('div', null, 'dossier-records');
+
+    if (group.recipes.length) {
+        const section = node('section', null, 'item-page-section');
+        const methods = group.recipes.map((recipe) => method(recipe, group.name));
+
+        section.append(sectionHeading('Crafting methods'), ...methods);
+        records.append(section);
+    }
+
+    if (group.hasAcquisition || (!group.craftable && !group.recipes.length)) {
+        const section = node('section', null, 'item-page-section');
+
+        section.append(sectionHeading('Acquisition'), group.hasAcquisition
+            ? acquisitionDetails(group)
+            : node('p', 'No acquisition source mapped yet', 'acquisition-missing'));
+        records.append(section);
+    }
+
+    page.append(records);
+
+    return page;
+}
+
+export { itemCard, itemPage, itemUrl };

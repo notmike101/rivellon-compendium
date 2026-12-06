@@ -6,9 +6,68 @@ import { dataError, searchText } from './data.js';
 import { art, button, el, node } from './dom.js';
 import { addonModules, content, disabledAddons, gearFilter } from './filters.js';
 import { closeInspector } from './view/inspector.js';
-import { entry } from './view/item.js';
+import { itemCard, itemPage, itemUrl } from './view/item.js';
 
 let selected = '';
+const pageTitle = document.title;
+const edition = el('edition');
+const itemView = el('item-page');
+const pane = el('index-scroll');
+const indexControls = ['edition', 'search', 'acquisition', 'region', 'crafting', 'sort'];
+
+/**
+ * Apply the edition requested by a bookmarked item page.
+ */
+function followEdition() {
+    const params = new URLSearchParams(location.search);
+    const value = params.get('edition');
+
+    if (params.has('item') && [...edition.options].some((option) => option.value === value)) {
+        edition.value = value;
+    }
+}
+
+/**
+ * Open the item URL or return to the catalog and restore the original position.
+ *
+ * @param {boolean} [restore] - Restore the index state when returning through history.
+ */
+function renderRoute(restore = false) {
+    const name = new URLSearchParams(location.search).get('item');
+    const snapshot = restore && !name && history.state?.index;
+
+    closeInspector();
+    itemView.hidden = !name;
+    el('item-contents').hidden = !name;
+    el('index-page').hidden = Boolean(name);
+    el('index-contents').hidden = Boolean(name);
+    document.querySelector('.skip').href = name ? '#item-page-title' : '#search';
+    document.querySelector('.skip').textContent = name ? 'Skip to item details' : 'Skip to item search';
+    document.title = name ? `${name} · The Rivellon Compendium` : pageTitle;
+
+    if (snapshot) {
+        selected = snapshot.chapter;
+
+        for (const id of indexControls) {
+            el(id).value = snapshot.values[id];
+        }
+
+        el('legacy').checked = snapshot.legacy;
+        gearFilter(edition.value, selected);
+        el('gear').value = snapshot.gear;
+    }
+
+    render();
+
+    if (name) {
+        el('item-page-title').focus({ preventScroll: true });
+    } else if (snapshot) {
+        pane.scrollTop = snapshot.scrollTop;
+        const link = [...el('entries').querySelectorAll('a')].find((entry) => entry.href === snapshot.href);
+
+        (link || el('search')).focus({ preventScroll: true });
+    }
+}
 
 /**
  * Render the chapter navigation with counts for the current result set.
@@ -57,17 +116,46 @@ function render() {
     }
 
     closeInspector();
-    const edition = el('edition').value;
+    const gameEdition = edition.value;
 
-    el('addons').hidden = edition === 'Classic';
-    el('legacy-option').hidden = edition === 'Definitive Edition';
-    el('content-label').textContent = edition === 'Classic'
+    el('addons').hidden = gameEdition === 'Classic';
+    el('legacy-option').hidden = gameEdition === 'Definitive Edition';
+    el('content-label').textContent = gameEdition === 'Classic'
         ? 'Classic content'
         : `Add-ons · ${addonModules.length - disabledAddons.size}/${addonModules.length}`;
+
+    if (!itemView.hidden) {
+        const name = new URLSearchParams(location.search).get('item');
+        const group = currentIndex(gameEdition, '', '', '', '', el('legacy').checked).find((item) => item.name === name);
+        const scroll = el('item-page-scroll');
+
+        if (group) {
+            const page = itemPage(group);
+
+            scroll.replaceChildren(page);
+            el('item-sections').replaceChildren(...[...page.querySelectorAll('[data-item-section]')].map((heading) =>
+                button(heading.textContent, () => {
+                    heading.scrollIntoView({ block: 'start' });
+                    heading.focus({ preventScroll: true });
+                })));
+        } else {
+            const missing = node('h2', 'Item unavailable in the selected content');
+
+            missing.id = 'item-page-title';
+            missing.tabIndex = -1;
+            scroll.replaceChildren(missing);
+            el('item-sections').replaceChildren();
+        }
+
+        scroll.scrollTop = 0;
+
+        return;
+    }
+
     const acquisition = el('acquisition').value;
     const region = el('region').value;
     const crafted = el('crafting').value;
-    const gear = gearFilter(edition, selected);
+    const gear = gearFilter(gameEdition, selected);
     const terms = searchText(el('search').value).trim().split(/\s+/).filter(Boolean);
     /**
      * Check whether an item belongs in the active chapter.
@@ -76,7 +164,7 @@ function render() {
      * @returns {boolean} Whether the item belongs in the selected chapter.
      */
     const chooseChapter = (group) => !selected || group.categories.includes(selected);
-    const candidates = currentIndex(edition, acquisition, region, gear, selected, el('legacy').checked).filter((group) =>
+    const candidates = currentIndex(gameEdition, acquisition, region, gear, selected, el('legacy').checked).filter((group) =>
         (!crafted || group.craftable === (crafted === 'yes')) && ((!region && !acquisition) || group.hasAcquisition));
     let found = matchingGroups(candidates, terms);
     let fuzzy = false;
@@ -112,17 +200,7 @@ function render() {
             matches.add(r);
         }
 
-        group.card ||= entry(group, group.recipes);
-        const matchingSet = matching === group.recipes ? null : new Set(matching);
-
-        if (matchingSet || group.filteredMethods) {
-            for (const [index, r] of group.recipes.entries()) {
-                group.recipeNodes[index].hidden = !!matchingSet && !matchingSet.has(r);
-            }
-
-            group.filteredMethods = !!matchingSet;
-        }
-
+        group.card ||= itemCard(group, gameEdition, gear);
         visible.push({ group, card: group.card });
     }
 
@@ -167,9 +245,50 @@ function render() {
     el('empty').hidden = !!visible.length;
 }
 
-el('edition').addEventListener('change', () => {
+edition.addEventListener('change', () => {
     content.open = false;
+
+    if (!itemView.hidden) {
+        history.replaceState(history.state, '', itemUrl(new URLSearchParams(location.search).get('item'), edition.value));
+    }
+
     render();
+});
+
+el('entries').addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+
+    if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+        return;
+    }
+
+    event.preventDefault();
+    history.replaceState({
+        index: {
+            chapter: selected,
+            values: Object.fromEntries(indexControls.map((id) => [id, el(id).value])),
+            legacy: el('legacy').checked,
+            gear: el('gear').value,
+            href: link.href,
+            scrollTop: pane.scrollTop,
+        },
+    }, '');
+    history.pushState({ fromIndex: true }, '', link.href);
+    renderRoute();
+});
+el('back-to-index').addEventListener('click', (event) => {
+    if (history.state?.fromIndex && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        history.back();
+    }
+});
+globalThis.addEventListener('popstate', () => {
+    if (itemView.hidden && !new URLSearchParams(location.search).has('item')) {
+        return;
+    }
+
+    followEdition();
+    renderRoute(true);
 });
 
 for (const id of ['legacy', 'sort', 'acquisition', 'region', 'crafting', 'gear']) {
@@ -179,7 +298,7 @@ for (const id of ['legacy', 'sort', 'acquisition', 'region', 'crafting', 'gear']
 el('search').addEventListener('input', render);
 el('clear').addEventListener('click', () => {
     selected = '';
-    el('edition').value = 'Definitive Edition';
+    edition.value = 'Definitive Edition';
 
     for (const id of ['search', 'acquisition', 'region', 'crafting', 'gear']) {
         el(id).value = '';
@@ -196,5 +315,6 @@ if (dataError) {
     el('empty').querySelector('h3').textContent = 'Launch the Compendium through Vite and check that the game data is present.';
     el('clear').hidden = true;
 } else {
-    render();
+    followEdition();
+    renderRoute(performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
 }

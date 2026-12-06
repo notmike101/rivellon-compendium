@@ -28,11 +28,11 @@
   </div>
 </header>
 <main class="book">
-  <aside class="verso"><div class="contents-inner">
+  <aside id="index-contents" class="verso"><div class="contents-inner">
     <h2>Contents</h2><div class="flourish" aria-hidden="true">✧</div>
     <nav id="categories" aria-label="Crafting categories"></nav>
   </div></aside>
-  <section class="recto" aria-labelledby="chapter">
+  <section id="index-page" class="recto" aria-labelledby="chapter">
     <header class="page-head"><h2 id="chapter">All items</h2><label class="search-box"><span aria-hidden="true">⚲</span><input type="search" id="search" aria-label="Search item names and ingredients" placeholder="Find an item or ingredient…"></label></header>
     <div class="index-tools"><span id="status" role="status">Loading the compendium…</span><div class="index-filters">
     <label>Crafting <select id="crafting"><option value="">All items</option><option value="yes">Craftable only</option><option value="no">Not craftable</option></select></label>
@@ -40,7 +40,6 @@
     <label id="gear-filter" hidden><span id="gear-label">Type</span><select id="gear"><option value="">All types</option></select></label>
     <label>Region <select id="region"><option value="">Any region</option></select></label><label>Order <select id="sort" aria-label="Sort items"><option value="relevance">Best match</option><option value="asc">A–Z</option><option value="desc">Z–A</option></select></label></div></div>
     <nav id="letters" class="letters" aria-label="Jump to an initial"></nav>
-    <div class="ledger-head" aria-hidden="true"><span>Item</span><span>Crafting &amp; acquisition</span></div>
     <div class="index-body">
       <div id="index-scroll" role="region" aria-label="Item index" tabindex="0">
         <div id="entries"></div>
@@ -53,6 +52,14 @@
       </div>
     </div>
     <noscript>Enable JavaScript to use the item index.</noscript>
+  </section>
+  <aside id="item-contents" class="verso item-contents" hidden>
+    <h2>Contents</h2><div class="flourish" aria-hidden="true">✧</div>
+    <a id="back-to-index" href="./">Back to the index</a>
+    <nav id="item-sections" aria-label="Item sections"></nav>
+  </aside>
+  <section id="item-page" class="recto item-page" aria-labelledby="item-page-title" hidden>
+    <div id="item-page-scroll" class="item-page-scroll" role="region" aria-label="Item details" tabindex="0"></div>
   </section>
 </main>
 <aside id="item-inspector" class="item-inspector" role="tooltip" hidden></aside>

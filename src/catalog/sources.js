@@ -55,7 +55,7 @@ function tableRoutes(acquisition, region) {
                 && !(r.kind === 'Purchased' && /^(?:dead\b|purged corpse\b)/i.test(r.name || ''))
                 && sourceMatches(r, acquisition === 'Loot table' ? '' : acquisition, region));
 
-            info.set(`${edition}|${name}`, { owners, kinds: new Set(owners.map((r) => r.kind)) });
+            info.set(`${edition}|${name}`, owners);
         }
     }
 
@@ -75,7 +75,6 @@ function indexAcquisition(group, routes, acquisition, region) {
 
     group.direct = [];
     group.tables = [];
-    group.kinds = new Set();
 
     for (const item of group.items) {
         for (const codes of item.sources) {
@@ -89,28 +88,19 @@ function indexAcquisition(group, routes, acquisition, region) {
             const source = decodeSource(codes, item.edition);
 
             if (source.kind === 'Loot table') {
-                const route = routes.get(`${item.edition}|${source.name}`);
+                const owners = routes.get(`${item.edition}|${source.name}`) || [];
 
-                if (!route?.owners.length && (region || (acquisition && acquisition !== 'Loot table'))) {
+                if (!owners.length && (region || (acquisition && acquisition !== 'Loot table'))) {
                     continue;
                 }
 
-                group.tables.push({ source, owners: route?.owners || [] });
-
-                for (const kind of route?.kinds || []) {
-                    group.kinds.add(kind);
-                }
-
-                if (!route?.owners.length) {
-                    group.kinds.add('Loot table');
-                }
+                group.tables.push({ source, owners });
             } else {
                 if (!sourceMatches(source, acquisition, region)) {
                     continue;
                 }
 
                 group.direct.push(source);
-                group.kinds.add(source.kind);
             }
         }
     }

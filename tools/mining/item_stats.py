@@ -149,7 +149,7 @@ def status_lines(properties, entries, strings):
         if float(chance) != 100:
             line += f" ({float(chance):g}% chance)"
         if armour := ARMOUR.get(status.get("SavingThrow")):
-            line += f" Â· Resisted by {armour}"
+            line += f" · Resisted by {armour}"
         effects.append(line)
     return effects
 
@@ -204,9 +204,9 @@ def item_details(rows, files, lookup, sprites, catalog):
         if kind == "Weapon":
             kind_label = label(f.get("WeaponType", "Weapon"))
             if f.get("IsTwoHanded") == "Yes":
-                kind_label += " Â· Two-handed"
+                kind_label += " · Two-handed"
         elif f.get("Slot") and kind == "Armor":
-            kind_label = "Armour Â· " + label(f["Slot"])
+            kind_label = "Armour · " + label(f["Slot"])
         elif category in ("Food", "Potions", "Arrows", "Grenades", "Runes"):
             kind_label = {"Potions": "Potion", "Arrows": "Arrow", "Grenades": "Grenade", "Runes": "Rune"}.get(category, category)
         elif category in ("Scrolls", "Skillbooks"):

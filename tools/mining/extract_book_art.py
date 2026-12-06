@@ -1,4 +1,4 @@
-"""Extract journal artwork and Quadraat from a local DOS2 Definitive Edition install.
+"""Extract journal artwork, tooltip framing, and Quadraat from a DOS2 Definitive Edition install.
 Usage: py tools/mining/extract_book_art.py "C:/path/to/Divinity Original Sin 2"
 Dependencies: Pillow and lz4 (same as extract_artwork.py).
 """
@@ -13,18 +13,13 @@ from PIL import Image, ImageFont
 from extract_artwork import entries
 
 
-def journal_bitmaps(movie):
+def swf_bitmaps(movie, wanted):
     if movie[:3] != b"CWS":
         raise ValueError("Expected a zlib-compressed SWF")
     body = zlib.decompress(movie[8:])
     # Skip the variable-length stage rectangle, frame rate and frame count.
     pos = (5 + 4 * (body[0] >> 3) + 7) // 8 + 4
-    wanted = {
-        251: ("book-page", (480, 782)), 286: ("book-open", (1360, 944)),
-        6: ("journal-scroll-up", (24, 32)), 8: ("journal-scroll-dots", (16, 8)),
-        23: ("journal-scroll-thumb", (24, 40)), 25: ("journal-scroll-thumb-hover", (24, 40)),
-        38: ("journal-scroll-down", (24, 32)),
-    }
+    wanted = dict(wanted)
     while pos < len(body) and wanted:
         header, = struct.unpack_from("<H", body, pos)
         pos += 2
@@ -42,7 +37,7 @@ def journal_bitmaps(movie):
             continue
         name, size = wanted.pop(ident)
         if fmt != 5 or (width, height) != size:
-            raise ValueError(f"Unexpected journal bitmap {ident}")
+            raise ValueError(f"Unexpected SWF bitmap {ident}")
         pixels = zlib.decompress(body[start + 7:pos])
         if tag == 36:
             # SWF stores premultiplied ARGB. Restore straight alpha for WebP.
@@ -53,7 +48,21 @@ def journal_bitmaps(movie):
             image = Image.frombytes("RGB", size, pixels, "raw", "XRGB")
         yield name, image
     if wanted:
-        raise ValueError(f"Missing journal bitmaps: {list(wanted)}")
+        raise ValueError(f"Missing SWF bitmaps: {list(wanted)}")
+
+
+def tooltip_frame(movie):
+    """Pack the game's nine tooltip frame tiles for CSS border-image."""
+    tiles = {
+        31: (0, 0, 20, 20), 34: (20, 0, 4, 20), 37: (24, 0, 20, 20),
+        40: (0, 20, 20, 4), 43: (20, 20, 4, 4), 46: (24, 20, 20, 4),
+        49: (0, 24, 20, 20), 52: (20, 24, 4, 20), 55: (24, 24, 20, 20),
+    }
+    wanted = {ident: (ident, (w, h)) for ident, (_, _, w, h) in tiles.items()}
+    frame = Image.new("RGBA", (44, 44))
+    for ident, image in swf_bitmaps(movie, wanted):
+        frame.paste(image, tiles[ident][:2])
+    return frame
 
 
 def extract(install):
@@ -61,8 +70,15 @@ def extract(install):
     assets = Path(__file__).resolve().parents[2] / "public" / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     journal = "Public/Game/GUI/journal.swf"
-    movie = entries(data / "Patch8.pak", {journal})[journal]
-    images = dict(journal_bitmaps(movie))
+    tooltip = "Public/Game/GUI/tooltip.swf"
+    movies = entries(data / "Patch8.pak", {journal, tooltip})
+    images = dict(swf_bitmaps(movies[journal], {
+        251: ("book-page", (480, 782)), 286: ("book-open", (1360, 944)),
+        6: ("journal-scroll-up", (24, 32)), 8: ("journal-scroll-dots", (16, 8)),
+        23: ("journal-scroll-thumb", (24, 40)), 25: ("journal-scroll-thumb-hover", (24, 40)),
+        38: ("journal-scroll-down", (24, 32)),
+    }))
+    images["item-tooltip-frame"] = tooltip_frame(movies[tooltip])
     cover = "Public/Game/Assets/Textures/UI/ContainerBGs/DOSII_book.dds"
     font = "Public/Game/GUI/fonts/QuadraatOffcPro.ttf"
     base = entries(data / "Game.pak", {cover, font})

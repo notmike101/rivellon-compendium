@@ -35,9 +35,10 @@ function moveInspector() {
         left: Math.min(name.left, icon.left), right: Math.max(name.right, icon.right),
         top: Math.min(name.top, icon.top), bottom: Math.max(name.bottom, icon.bottom),
     };
-    const pane = el('index-scroll').getBoundingClientRect();
+    const pane = el('item-page').hidden ? el('index-scroll') : el('item-page-scroll');
+    const viewport = pane.getBoundingClientRect();
 
-    if (bounds.bottom < pane.top || bounds.top > pane.bottom) {
+    if (bounds.bottom < viewport.top || bounds.top > viewport.bottom) {
         closeInspector();
 
         return;
@@ -101,33 +102,12 @@ function appendSpellCosts(panel, skill) {
 }
 
 /**
- * Render the selected item variant's properties and skills in the tooltip.
+ * Render properties and skills for a specific item variant.
  *
- * @param {HTMLElement} target - Focusable name that owns the tooltip.
- * @param {object} item - Catalog item or crafted variant being inspected.
+ * @param {HTMLElement} container - Container for the properties.
  * @param {object} info - Mined item properties and skill metadata.
- * @param {string} variant - Readable item variant qualifier.
- * @param {boolean} differentVariants - Whether the same heading covers distinct item variants.
- * @param {HTMLElement|undefined} icon - Optional item icon that also opens the tooltip.
  */
-function showInspector(target, item, info, variant, differentVariants, icon) {
-    clearTimeout(dismissTimer);
-
-    if (inspected === target) {
-        return;
-    }
-
-    closeInspector();
-    inspected = target;
-    inspectedIcon = icon;
-    inspected.setAttribute('aria-describedby', inspector.id);
-    const heading = node('header', null, 'inspect-heading');
-    const title = node('div');
-
-    title.append(node('strong', item.name), node('span', info.type + (variant ? ` · ${variant}` : ''), 'inspect-type'));
-    heading.append(art(item.sprite, true), title);
-    inspector.replaceChildren(heading);
-
+function appendProperties(container, info) {
     if (info.damage || info.scales) {
         const section = node('section', null, 'inspect-section');
 
@@ -142,7 +122,7 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
             section.append(node('p', info.scales, 'inspect-note'));
         }
 
-        inspector.append(section);
+        container.append(section);
     }
 
     for (const [label, values] of Object.entries(info.groups || {})) {
@@ -154,7 +134,7 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
         }
 
         group.append(node('h4', label), list);
-        inspector.append(group);
+        container.append(group);
     }
 
     if (info.skills?.length) {
@@ -182,8 +162,11 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
                 appendSpellCosts(panel, skill);
             }
 
+            const body = node('div', null, 'inspect-spell-body');
+            const prose = node('div', null, 'inspect-prose');
+
             if (skill.description) {
-                panel.append(node('p', skill.description, 'inspect-skill-description'));
+                prose.append(node('p', skill.description, 'inspect-skill-description'));
             }
 
             for (const [cls, values] of [['inspect-effects', skill.effects], ['inspect-facts', skill.facts]]) {
@@ -197,17 +180,25 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
                     list.append(node('li', value));
                 }
 
-                panel.append(list);
+                (cls === 'inspect-effects' ? prose : body).append(list);
+            }
+
+            if (prose.childElementCount) {
+                body.prepend(prose);
+            }
+
+            if (body.childElementCount) {
+                panel.append(body);
             }
 
             section.append(panel);
         }
 
-        heading.after(section);
+        container.prepend(section);
     }
 
     if (info.description) {
-        inspector.append(node('p', info.description, 'inspect-description'));
+        container.append(node('p', info.description, 'inspect-description'));
     }
 
     if (info.rarity || info.weight || info.value) {
@@ -225,8 +216,39 @@ function showInspector(target, item, info, variant, differentVariants, icon) {
             footer.append(node('span', `Base value ${info.value}`));
         }
 
-        inspector.append(footer);
+        container.append(footer);
     }
+}
+
+/**
+ * Show an exact variant in the floating inspector.
+ *
+ * @param {HTMLElement} target - Focusable name that owns the tooltip.
+ * @param {object} item - Catalog item or crafted variant being inspected.
+ * @param {object} info - Mined item properties and skill metadata.
+ * @param {string} variant - Readable item variant qualifier.
+ * @param {boolean} differentVariants - Whether distinct variants share the same name.
+ * @param {HTMLElement|undefined} icon - Optional second hover target.
+ */
+function showInspector(target, item, info, variant, differentVariants, icon) {
+    clearTimeout(dismissTimer);
+
+    if (inspected === target) {
+        return;
+    }
+
+    closeInspector();
+    inspected = target;
+    inspectedIcon = icon;
+    inspected.setAttribute('aria-describedby', inspector.id);
+    const heading = node('header', null, 'inspect-heading');
+    const title = node('div');
+
+    title.append(node('strong', item.name), node('span', info.type + (variant ? ` · ${variant}` : ''), 'inspect-type'));
+    heading.append(art(item.sprite, true), title);
+    inspector.replaceChildren();
+    appendProperties(inspector, info);
+    inspector.prepend(heading);
 
     if (differentVariants) {
         inspector.append(node('p', 'Inspect a recipe result or an item variant for its exact properties.', 'inspect-note inspect-variant-note'));
@@ -333,15 +355,19 @@ document.addEventListener('keydown', (event) => {
         inspector.scrollBy(0, (event.key === 'PageDown' ? 1 : -1) * inspector.clientHeight * 0.75);
     }
 });
-el('index-scroll').addEventListener('scroll', () => {
-    if (inspected) {
-        moveInspector();
-    }
-}, { passive: true });
+
+for (const id of ['index-scroll', 'item-page-scroll']) {
+    el(id).addEventListener('scroll', () => {
+        if (inspected) {
+            moveInspector();
+        }
+    }, { passive: true });
+}
+
 window.addEventListener('resize', () => {
     if (inspected) {
         moveInspector();
     }
 });
 
-export { closeInspector, inspectable };
+export { appendProperties, closeInspector, inspectable };

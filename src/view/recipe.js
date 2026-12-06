@@ -22,36 +22,6 @@ function ingredientAmounts(r) {
 }
 
 /**
- * Build the compact ingredient line shown before a method is expanded.
- *
- * @param {object} r - Crafting record from the installed game.
- * @returns {HTMLElement} The recipe formula.
- */
-function formula(r) {
-    const line = node('span', null, 'formula');
-
-    for (const { ingredient, count } of ingredientAmounts(r)) {
-        if (line.childNodes.length) {
-            line.append(node('span', ' + ', 'plus'));
-        }
-
-        const name = node('span', ingredient.name + (count > 1 ? ` ×${count}` : ''));
-
-        if (ingredient.action) {
-            name.title = ingredient.action;
-        }
-
-        line.append(name);
-
-        if (ingredient.action === 'Retained') {
-            line.append(node('span', 'kept', 'kept'));
-        }
-    }
-
-    return line;
-}
-
-/**
  * Combine quantities by output ID within each alternative outcome.
  *
  * @param {object} recipe - Crafting record from the installed game.
@@ -292,28 +262,22 @@ function methodDetails(r, options) {
 }
 
 /**
- * Build a recipe summary and defer its detail view until opened.
+ * Build a visible crafting method and its game data disclosure.
  *
  * @param {object} r - Crafting record from the installed game.
  * @param {string} itemName - Name of the catalog entry this recipe appears under.
- * @returns {HTMLDetailsElement} The recipe control.
+ * @returns {HTMLElement} The visible recipe.
  */
 function method(r, itemName) {
-    const d = node('details', null, 'method');
-    const s = node('summary');
-
-    s.append(formula(r));
-
-    if (r.station) {
-        s.append(node('span', r.station, 'station'));
-    }
+    const recipe = node('div', null, 'method recipe');
+    const tags = node('div', null, 'recipe-tags');
 
     if (r.scope === 'Optional add-on') {
-        s.append(node('span', r.module, 'source-tag'));
+        tags.append(node('span', r.module, 'source-tag'));
     }
 
     if (el('edition').value === '') {
-        s.append(node('span', r.edition, 'source-tag'));
+        tags.append(node('span', r.edition, 'source-tag'));
     }
 
     const options = outcomesFor(r);
@@ -321,31 +285,30 @@ function method(r, itemName) {
     const amounts = [...new Set(options.map((o) => o.items.reduce((n, i) => n + (i.name === itemName ? i.amount : 0), 0)).filter(Boolean))];
 
     if (!matching.length) {
-        s.append(node('span', 'Use / effect', 'yield'));
+        tags.append(node('span', 'Use / effect', 'yield'));
     } else if (amounts.some((a) => a !== 1)) {
-        s.append(node('span', `Yield ×${amounts.join('/')}`, 'yield'));
+        tags.append(node('span', `Yield ×${amounts.join('/')}`, 'yield'));
     }
 
     for (const label of new Set(matching.map((i) => variantLabel(i.id)).filter(Boolean))) {
-        s.append(node('span', label, 'yield'));
+        tags.append(node('span', label, 'yield'));
     }
 
     if (options.length > 1) {
-        s.append(node('span', 'Variable outcome', 'yield'));
+        tags.append(node('span', 'Variable outcome', 'yield'));
     }
 
     if (options.some((o) => o.items.length > 1)) {
-        s.append(node('span', 'Co-products', 'yield'));
+        tags.append(node('span', 'Co-products', 'yield'));
     }
 
-    d.append(s);
-    d.addEventListener('toggle', () => {
-        if (d.open && d.childElementCount === 1) {
-            d.append(methodDetails(r, options));
-        }
-    });
+    if (tags.childElementCount) {
+        recipe.append(tags);
+    }
 
-    return d;
+    recipe.append(methodDetails(r, options));
+
+    return recipe;
 }
 
 export { variantLabel, outputLabel, method };

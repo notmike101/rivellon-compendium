@@ -135,86 +135,51 @@ function playerSources(parent, records) {
 }
 
 /**
- * Build the item's acquisition summary and lazy source sections.
+ * Render the available acquisition groups and keep raw table evidence on demand.
  *
  * @param {object} group - Named item group with recipes, variants, and sources.
- * @returns {HTMLDetailsElement} The acquisition disclosure.
+ * @returns {HTMLElement} The visible acquisition groups.
  */
 function acquisitionDetails(group) {
-    const block = node('details', null, 'method acquisition');
-    const summary = node('summary');
+    const body = node('div', null, 'acquisition acquisition-body');
+    const sources = groupedSources(group);
 
-    summary.append(node('span', 'Where to get it', 'acquisition-title'));
+    for (const kind of sourceKeys) {
+        const matches = sources.filter((source) => source.kind === kind);
 
-    for (const key of sourceKeys) {
-        if (group.kinds.has(key)) {
-            summary.append(node('span', sourceTypes[key], 'source-tag'));
+        if (!matches.length) {
+            continue;
         }
+
+        matches.sort((a, b) => Number(b.specific) - Number(a.specific)
+            || collator.compare(a.region || '', b.region || '') || collator.compare(a.name, b.name));
+        const section = node('section');
+
+        section.dataset.item = group.name;
+        section.append(node('h4', sourceTypes[kind]));
+        playerSources(section, matches);
+        body.append(section);
     }
 
-    block.append(summary);
-    onOpen(block, () => {
-        const body = node('div', null, 'method-body acquisition-body');
-        const sources = groupedSources(group);
-        const terms = el('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        /**
-         * Rank sources by how many of the typed terms occur in the name or region.
-         *
-         * @param {object} source - Decoded acquisition record.
-         * @returns {number} The matching term count.
-         */
-        const relevance = (source) => terms.filter((term) => source.name.toLowerCase().includes(term)
-            || source.region?.toLowerCase().includes(term)).length;
+    const unlocated = group.tables.filter((record) => !record.owners.length);
 
-        for (const kind of sourceKeys) {
-            const matches = sources.filter((s) => s.kind === kind);
-
-            if (!matches.length) {
-                continue;
-            }
-
-            matches.sort((a, b) => relevance(b) - relevance(a) || Number(b.specific) - Number(a.specific)
-                || collator.compare(a.region || '', b.region || '') || collator.compare(a.name, b.name));
-            const section = node('section');
-
-            section.dataset.item = group.name;
-            section.append(node('h4', sourceTypes[kind]));
-            playerSources(section, matches.slice(0, 8));
-
-            if (matches.length > 8) {
-                const more = node('details', null, 'source-place');
-
-                more.dataset.item = group.name;
-                more.append(node('summary', `Show ${matches.length - 8} more`));
-                onOpen(more, () => playerSources(more, matches.slice(8)));
-                section.append(more);
-            }
-
-            body.append(section);
+    if (unlocated.length) {
+        if (!sources.length) {
+            body.append(node('p', 'Appears in random loot data. No specific merchant, NPC, or location is mapped.'));
         }
 
-        const unlocated = group.tables.filter((r) => !r.owners.length);
+        const proof = node('details', null, 'method-source');
 
-        if (unlocated.length) {
-            if (!sources.length) {
-                body.append(node('p', 'Appears in random loot data. No specific merchant, NPC, or location is mapped.'));
+        proof.append(node('summary', 'Game records · unlocated loot'));
+        onOpen(proof, () => {
+            for (const { source } of unlocated) {
+                gameSource(proof, source);
             }
+        });
+        body.append(proof);
+    }
 
-            const proof = node('details', null, 'method-source');
-
-            proof.append(node('summary', 'Game records · unlocated loot'));
-            onOpen(proof, () => {
-                for (const { source } of unlocated) {
-                    gameSource(proof, source);
-                }
-            });
-            body.append(proof);
-        }
-
-        block.append(body);
-    });
-
-    return block;
+    return body;
 }
 
 export { acquisitionDetails };
