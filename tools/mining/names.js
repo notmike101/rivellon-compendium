@@ -1,6 +1,6 @@
 import { TextDecoder } from 'node:util';
 
-import { DOMParser } from '@xmldom/xmldom';
+import { SaxesParser } from 'saxes';
 
 import { archives } from './pak.js';
 
@@ -432,35 +432,42 @@ function* stringsFrom(blob, english) {
  * @returns {Map} Localized text keyed by content handle.
  */
 function englishStrings(blob) {
-    const xml = decodeText(blob);
-    // xmldom reports malformed entity references, but can skip a bare ampersand.
-    const ampersands = /<!\[CDATA\[.*?\]\]>|<!--.*?-->|<\?.*?\?>|&(?!amp;|apos;|gt;|lt;|quot;|#\d+;|#x[\da-fA-F]+;)/gsu;
-
-    for (const [match] of xml.matchAll(ampersands)) {
-        if (match === '&') {
-            throw new Error('Invalid English localization XML: unescaped ampersand');
-        }
-    }
-
-    const parser = new DOMParser({
-        /**
-         * Reject XML parse errors and recovery warnings.
-         *
-         * @param {string} _level - Diagnostic severity.
-         * @param {string} message - Parser diagnostic.
-         */
-        onError(_level, message) {
-            throw new Error(`Invalid English localization XML: ${message}`);
-        },
-    });
-    const { documentElement } = parser.parseFromString(xml, 'application/xml');
+    const parser = new SaxesParser({ xmlns: true, fileName: 'English localization XML' });
     const english = new Map();
+    let depth = 0;
+    let handle;
+    let chunks = [];
 
-    for (const child of Array.from(documentElement.childNodes)) {
-        if (child.nodeType === child.ELEMENT_NODE && child.hasAttribute('contentuid')) {
-            english.set(child.getAttribute('contentuid'), child.textContent);
+    /**
+     * Append text while a direct child of the root owns the localization entry.
+     *
+     * @param {string} text - Decoded text or CDATA.
+     */
+    const append = (text) => {
+        if (handle !== undefined) {
+            chunks.push(text);
         }
-    }
+    };
+
+    parser.on('opentag', ({ attributes }) => {
+        depth += 1;
+
+        if (depth === 2) {
+            handle = attributes.contentuid?.value;
+        }
+    });
+    parser.on('text', append);
+    parser.on('cdata', append);
+    parser.on('closetag', () => {
+        if (depth === 2 && handle !== undefined) {
+            english.set(handle, chunks.join(''));
+            handle = undefined;
+            chunks = [];
+        }
+
+        depth -= 1;
+    });
+    parser.write(decodeText(blob)).close();
 
     return english;
 }

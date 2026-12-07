@@ -29,7 +29,7 @@ const weaponAttributes = {
 };
 const signedInteger = /^-?\d+$/u;
 const unsignedInteger = /^\d+$/u;
-const combatInteger = /^[+-]?\d+$/u;
+const combatInteger = /^[+-]?\d(?:_?\d)*$/u;
 const combatDecimal = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/u;
 
 /**
@@ -159,13 +159,30 @@ function inherited(key, entries) {
 }
 
 /**
+ * Read the integer fields shared by weapon profiles and damage components.
+ *
+ * @param {string} stat - Weapon stat ID.
+ * @param {object} fields - Effective weapon stats.
+ * @returns {object} Damage values with authored defaults.
+ */
+function weaponDamageValues(stat, fields) {
+    return {
+        damage: combatValue(fields.Damage?.trim() ?? '0', `${stat}.Damage`),
+        spread: combatValue(fields['Damage Range']?.trim() ?? '0', `${stat}.Damage Range`),
+        percent: combatValue(fields.DamageFromBase?.trim() ?? '0', `${stat}.DamageFromBase`),
+        boost: combatValue(fields.DamageBoost?.trim() ?? '0', `${stat}.DamageBoost`),
+    };
+}
+
+/**
  * Read weapon damage components and the native level-map inputs.
  *
+ * @param {string} stat - Weapon stat ID.
  * @param {object} fields - Weapon stats.
  * @param {Map} entries - Stat records.
  * @returns {object|null} Weapon profile.
  */
-function weaponProfile(fields, entries) {
+function weaponProfile(stat, fields, entries) {
     const damage = fields.Damage ?? '0';
     const spread = fields['Damage Range'] ?? '0';
 
@@ -185,20 +202,14 @@ function weaponProfile(fields, entries) {
         if (['DamageFromBase', 'Damage', 'DamageBoost'].some((field) => positive(boost[field]))) {
             boosts.push({
                 element: boost['Damage Type'] ?? null,
-                damage: Number(boost.Damage ?? '0'),
-                spread: Number(boost['Damage Range'] ?? '0'),
-                percent: Number(boost.DamageFromBase ?? '0'),
-                boost: Number(boost.DamageBoost ?? '0'),
+                ...weaponDamageValues(key, boost),
             });
         }
     }
 
     return {
-        damage: Number(damage),
-        spread: Number(spread),
-        percent: Number(fields.DamageFromBase ?? '0'),
-        boost: Number(fields.DamageBoost ?? '0'),
-        minimum: Number(fields.MinLevel ?? '1'),
+        ...weaponDamageValues(stat, fields),
+        minimum: combatValue(fields.MinLevel?.trim() ?? '1', `${stat}.MinLevel`),
         element: fields['Damage Type'] ?? null,
         boosts,
     };
@@ -213,7 +224,7 @@ function weaponProfile(fields, entries) {
  * @returns {number} Finite number.
  */
 function combatValue(raw, key, format = combatInteger) {
-    const number = Number(raw);
+    const number = Number(raw?.replaceAll('_', ''));
 
     if (!format.test(raw) || !Number.isFinite(number)) {
         const detail = raw === undefined ? 'missing' : JSON.stringify(raw);
@@ -260,7 +271,7 @@ function damageRules(files) {
 
         for (const [, key] of block.matchAll(/new boost "([^"]+)"/gu)) {
             if (key.startsWith('_Boost_Weapon_Damage_')) {
-                const boost = weaponProfile(inherited(key, entries), entries);
+                const boost = weaponProfile(key, inherited(key, entries), entries);
 
                 if (boost && (boost.percent || boost.boost)) {
                     weaponRolls.push({
@@ -505,7 +516,7 @@ function secondaryDamage(properties, entries, strings) {
                 element: damage['Damage Type'],
                 multiplier: Number(damage.DamageFromBase),
                 spread: unsignedInteger.test(damage['Damage Range']) ? Number(damage['Damage Range']) : null,
-                weaponProfile: weaponProfile(damage, entries),
+                weaponProfile: weaponProfile(status.DamageStats, damage, entries),
             });
         }
     }
@@ -556,10 +567,11 @@ function summonLoadouts(virtual, entries, english, strings) {
      *
      * @param {string} name - Attack name.
      * @param {object} fields - Effective attack stats.
-     * @param {boolean} [weapon] - Whether this is a basic weapon attack.
+     * @param {string} [weaponStat] - Underlying stat ID of a basic weapon attack.
      * @returns {object} Summon attack metadata.
      */
-    const attack = (name, fields, weapon = false) => {
+    const attack = (name, fields, weaponStat) => {
+        const weapon = weaponStat !== undefined;
         const multiplier = fields[weapon ? 'DamageFromBase' : 'Damage Multiplier'];
         const spread = fields['Damage Range'];
 
@@ -570,7 +582,7 @@ function summonLoadouts(virtual, entries, english, strings) {
             basic: weapon,
             weapon: fields.UseWeaponDamage === 'Yes',
             spread: !weapon && unsignedInteger.test(spread) ? Number(spread) : null,
-            weaponProfile: weapon ? weaponProfile(fields, entries) : null,
+            weaponProfile: weapon ? weaponProfile(weaponStat, fields, entries) : null,
             description: weapon ? '' : skillText(fields, entries, strings),
             secondary: secondaryDamage(fields.SkillProperties ?? '', entries, strings),
         };
@@ -587,7 +599,7 @@ function summonLoadouts(virtual, entries, english, strings) {
 
         for (const entry of equipment.get(character.Equipment) ?? []) {
             if (entries.get(entry)?.[0] === 'Weapon') {
-                attacks.push(attack('Basic attack', inherited(entry, entries), true));
+                attacks.push(attack('Basic attack', inherited(entry, entries), entry));
             }
         }
 
@@ -870,10 +882,11 @@ function itemType(kind, fields, category) {
  * Extract the weapon level inputs and damage model parameters.
  *
  * @param {object} info - Item metadata to populate.
+ * @param {string} stat - Weapon stat ID.
  * @param {object} fields - Effective weapon stats.
  * @param {Map} entries - Stat records.
  */
-function weaponDetails(info, fields, entries) {
+function weaponDetails(info, stat, fields, entries) {
     const element = fields['Damage Type'];
 
     if (element) {
@@ -882,7 +895,7 @@ function weaponDetails(info, fields, entries) {
 
     info.scales = 'Damage varies with the item level and character.';
 
-    const profile = weaponProfile(fields, entries);
+    const profile = weaponProfile(stat, fields, entries);
     const kind = fields.WeaponType;
     const twoHanded = fields.IsTwoHanded === 'Yes';
 
@@ -905,13 +918,13 @@ function weaponDetails(info, fields, entries) {
         info.hit = {
             mode: 'weapon',
             element,
-            multiplier: Number(fields.DamageFromBase),
-            spread: Number(fields['Damage Range']),
+            multiplier: profile?.percent ?? combatValue(fields.DamageFromBase, `${stat}.DamageFromBase`),
+            spread: profile?.spread ?? combatValue(fields['Damage Range'], `${stat}.Damage Range`),
             attribute,
             ability,
-            boost: Number(fields.DamageBoost || 0),
-            minimum: Number(fields.MinLevel || 1),
-            critical: Number(fields.CriticalDamage || 150),
+            boost: profile?.boost ?? combatValue((fields.DamageBoost || '0').trim(), `${stat}.DamageBoost`),
+            minimum: profile?.minimum ?? combatValue((fields.MinLevel || '1').trim(), `${stat}.MinLevel`),
+            critical: combatValue((fields.CriticalDamage || '150').trim(), `${stat}.CriticalDamage`),
             ranged: bow || kind === 'Wand',
             dual: !bow && !twoHanded,
         };
@@ -1085,7 +1098,7 @@ function itemDetails(rows, files, lookup, sprites, catalog, virtual) {
         const info = { type };
 
         if (kind === 'Weapon') {
-            weaponDetails(info, fields, entries);
+            weaponDetails(info, stat, fields, entries);
         } else if (kind === 'Armor' || kind === 'Shield') {
             info.scales = 'Armour values vary with the item level.';
         }

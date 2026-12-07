@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { expect, test } from 'vitest';
 
 import { buildCatalog } from '../../tools/mining/catalog.js';
-import { damageRules, inherited, readStats } from '../../tools/mining/item_stats.js';
+import { damageRules, inherited, itemDetails, readStats } from '../../tools/mining/item_stats.js';
 import { lootSources } from '../../tools/mining/loot.js';
 import { encodeAcquisition } from '../../tools/mining/mine.js';
 import { priorityFiles, records, resolver } from '../../tools/mining/names.js';
@@ -117,9 +117,14 @@ test('keeps literal comment markers in CDATA and reads direct localization entri
     expect([...resolver('fixture', [pak]).english]).toEqual([['h', 'A<!--literal-->BC']]);
 });
 
-test('rejects an unescaped ampersand in English localization XML', () => {
+test.each([
+    ['an unescaped ampersand', 'Salt & Pepper'],
+    ['a numeric reference to NUL', '&#0;'],
+    ['a literal NUL', '\0'],
+    ['a CDATA terminator in ordinary text', ']]>'],
+])('rejects %s in English localization XML', (_case, text) => {
     const pak = archive('English.pak', 0, {
-        [englishMember]: '<contentList><content contentuid="h">Salt & Pepper</content></contentList>',
+        [englishMember]: `<contentList><content contentuid="h">${text}</content></contentList>`,
     });
 
     expect(() => resolver('fixture', [pak])).toThrow(/English localization XML/iu);
@@ -173,6 +178,96 @@ test.each([
 
 test('rejects an invalid required combat status integer', () => {
     expect(() => damageRules(combatFiles('AttributeBaseValue', '1', ''))).toThrow('Stats_Flesh_Sacrifice.DamageBoost');
+});
+
+const rollId = '_Boost_Weapon_Damage_Fixture';
+
+/**
+ * Add a weapon roll and a linked damage component to valid combat tables.
+ *
+ * @param {object} roll - Overrides for the roll's weapon stat.
+ * @param {object} component - Overrides for the component's weapon stat.
+ * @returns {Map} Winning fixture stat members.
+ */
+function weaponRollFiles(roll = {}, component = {}) {
+    const stats = Object.entries({
+        [rollId]: { DamageFromBase: '5', Boosts: 'Component', ...roll },
+        Component: { DamageFromBase: '10', DamageBoost: '2', ...component },
+    }).map(([key, fields]) => [
+        `new entry "${key}"`,
+        ...Object.entries(fields).map(([field, value]) => `data "${field}" "${value}"`),
+    ].join('\n')).join('\n');
+    const pak = archive('Rolls.pak', 0, {
+        'Public/Shared/Stats/Generated/Data/Weapon.txt': stats,
+        'Public/Shared/Stats/Generated/DeltaModifier.txt': [
+            'new deltamod "Fixture"',
+            'param "ModifierType" "Weapon"',
+            'param "BoostType" "Normal"',
+            `new boost "${rollId}"`,
+        ].join('\n'),
+    });
+
+    return new Map([...combatFiles('AttributeBaseValue', '1'), ...priorityFiles([pak])]);
+}
+
+test.each([
+    ['DamageBoost', '1.2.3'],
+    ['DamageFromBase', '0x10'],
+    ['MinLevel', '1.5'],
+])('rejects an invalid weapon roll %s token', (field, raw) => {
+    expect(() => damageRules(weaponRollFiles({ [field]: raw }))).toThrow(`${rollId}.${field}`);
+});
+
+test.each([
+    ['Damage', '1e2'],
+    ['Damage Range', ''],
+    ['DamageFromBase', '1.5'],
+    ['DamageBoost', '1.2.3'],
+])('rejects an invalid %s token in an eligible roll component', (field, raw) => {
+    expect(() => damageRules(weaponRollFiles({}, { [field]: raw }))).toThrow(`Component.${field}`);
+});
+
+test('parses signed Python-style integer text and preserves weapon roll defaults', () => {
+    const [roll] = damageRules(weaponRollFiles({ MinLevel: ' +2 ' }, { DamageBoost: ' +1_0 ' })).weaponRolls;
+
+    expect(roll).toMatchObject({
+        damage: 0,
+        spread: 0,
+        percent: 5,
+        boost: 0,
+        minimum: 2,
+        boosts: [{ damage: 0, spread: 0, percent: 10, boost: 10 }],
+    });
+});
+
+test.each(['Damage', 'Damage Range'])('skips a weapon roll with invalid top-level %s', (field) => {
+    const files = weaponRollFiles({ [field]: '1.2.3', DamageBoost: '1.2.3' });
+
+    expect(damageRules(files).weaponRolls).toEqual([]);
+});
+
+test('ignores malformed fields on a component without a positive damage stat', () => {
+    const [roll] = damageRules(weaponRollFiles({}, { DamageFromBase: '0', DamageBoost: '1.2.3' })).weaponRolls;
+
+    expect(roll.boosts).toEqual([]);
+});
+
+test('uses the same integer conversion for a catalog weapon profile and hit', () => {
+    const files = weaponRollFiles({
+        WeaponType: 'Sword',
+        'Damage Type': 'Physical',
+        'Damage Range': '5',
+        DamageBoost: ' +1_0 ',
+        CriticalDamage: '1_50',
+    });
+    const lookup = resolver('fixture', []);
+    const catalog = new Map([[rollId, { category: 'Weapons' }]]);
+    const { items } = itemDetails([], files, lookup, {}, catalog, new Map());
+
+    expect(items[rollId]).toMatchObject({
+        weaponProfile: { boost: 10 },
+        hit: { boost: 10, critical: 150 },
+    });
 });
 
 test('returns an unknown lookup ID as itself with no icon', () => {
