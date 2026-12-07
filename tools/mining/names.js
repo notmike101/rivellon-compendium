@@ -1,3 +1,7 @@
+import { TextDecoder } from 'node:util';
+
+import { DOMParser } from '@xmldom/xmldom';
+
 import { archives } from './pak.js';
 
 /** @typedef {ReturnType<typeof import('./pak.js').openPak>} Package */
@@ -18,6 +22,7 @@ import { archives } from './pak.js';
 const campaignOrder = (path) => path.startsWith('public/divinityorigins_') ? 2 : Number(path.startsWith('public/shared/'));
 
 const englishPath = 'localization/english/english.xml';
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const statsPath = /\/stats\/generated\/data\/(?:armor|object|potion|shield|weapon)\.txt$/u;
 const previewPaths = ['itemcombopreviewdata.txt', '/itemcomboproperties.txt'];
 const progressionPaths = ['/itemprogressionnames.txt', '/itemprogressionvisuals.txt'];
@@ -59,7 +64,7 @@ const endsWithAny = (value, suffixes) => suffixes.some((suffix) => value.endsWit
  * @param {import('node:buffer').Buffer} blob - Raw member bytes.
  * @returns {string} Member text.
  */
-const decodeText = (blob) => blob.toString('utf8').replace(/^\uFEFF/u, '');
+const decodeText = (blob) => utf8.decode(blob).replace(/^\uFEFF/u, '');
 
 /**
  * Remove boundary pipes from a localized label.
@@ -161,7 +166,7 @@ function lsf(blob) {
             const length = blob.readUInt16LE(position);
 
             position += 2;
-            keys.set(bucket * 65_536 + index, blob.toString('utf8', position, position + length));
+            keys.set(bucket * 65_536 + index, utf8.decode(blob.subarray(position, position + length)));
             position += length;
         }
     }
@@ -225,7 +230,7 @@ function lsf(blob) {
  * @param {import('node:buffer').Buffer} raw - Raw string bytes.
  * @returns {string} Decoded text.
  */
-const nulString = (raw) => raw.toString('utf8').replace(/\0+$/u, '');
+const nulString = (raw) => utf8.decode(raw).replace(/\0+$/u, '');
 
 /**
  * Resolve an LSF translated string with its inline fallback.
@@ -420,8 +425,6 @@ function* stringsFrom(blob, english) {
     }
 }
 
-const xmlEntities = { amp: '&', apos: '\'', gt: '>', lt: '<', quot: '"' };
-
 /**
  * Read the English contentList member, with XML text and entity semantics.
  *
@@ -429,44 +432,33 @@ const xmlEntities = { amp: '&', apos: '\'', gt: '>', lt: '<', quot: '"' };
  * @returns {Map} Localized text keyed by content handle.
  */
 function englishStrings(blob) {
-    const xml = decodeText(blob).replaceAll(/\r\n?/gu, '\n').replaceAll(/<!--[\s\S]*?-->/gu, '');
+    const xml = decodeText(blob);
+    // xmldom reports malformed entity references, but can skip a bare ampersand.
+    const ampersands = /<!\[CDATA\[.*?\]\]>|<!--.*?-->|<\?.*?\?>|&(?!amp;|apos;|gt;|lt;|quot;|#\d+;|#x[\da-fA-F]+;)/gsu;
 
-    if (!/<contentList(?:\s[^>]*)?>/u.test(xml) || !xml.trimEnd().endsWith('</contentList>')) {
-        throw new Error('Invalid English localization content list');
+    for (const [match] of xml.matchAll(ampersands)) {
+        if (match === '&') {
+            throw new Error('Invalid English localization XML: unescaped ampersand');
+        }
     }
 
+    const parser = new DOMParser({
+        /**
+         * Reject XML parse errors and recovery warnings.
+         *
+         * @param {string} _level - Diagnostic severity.
+         * @param {string} message - Parser diagnostic.
+         */
+        onError(_level, message) {
+            throw new Error(`Invalid English localization XML: ${message}`);
+        },
+    });
+    const { documentElement } = parser.parseFromString(xml, 'application/xml');
     const english = new Map();
 
-    for (const [, attributes, inner] of xml.matchAll(/<content\b([^>]*?)(?:\/>|>([\s\S]*?)<\/content\s*>)/gu)) {
-        const handle = /\bcontentuid\s*=\s*(?:"([^"]+)"|'([^']+)')/u.exec(attributes);
-
-        if (handle) {
-            const value = (inner ?? '').replaceAll(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]+>|&(#x[\da-f]+|#\d+|\w+);/gu,
-                (_match, cdata, entity) => {
-                    if (cdata !== undefined) {
-                        return cdata;
-                    }
-
-                    if (!entity) {
-                        return '';
-                    }
-
-                    if (entity.startsWith('#x')) {
-                        return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
-                    }
-
-                    if (entity.startsWith('#')) {
-                        return String.fromCodePoint(Number(entity.slice(1)));
-                    }
-
-                    if (!Object.hasOwn(xmlEntities, entity)) {
-                        throw new Error(`Unknown localization XML entity &${entity};`);
-                    }
-
-                    return xmlEntities[entity];
-                });
-
-            english.set(handle[1] ?? handle[2], value);
+    for (const child of Array.from(documentElement.childNodes)) {
+        if (child.nodeType === child.ELEMENT_NODE && child.hasAttribute('contentuid')) {
+            english.set(child.getAttribute('contentuid'), child.textContent);
         }
     }
 

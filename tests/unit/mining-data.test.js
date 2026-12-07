@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { expect, test } from 'vitest';
 
 import { buildCatalog } from '../../tools/mining/catalog.js';
-import { inherited, readStats } from '../../tools/mining/item_stats.js';
+import { damageRules, inherited, readStats } from '../../tools/mining/item_stats.js';
 import { lootSources } from '../../tools/mining/loot.js';
 import { encodeAcquisition } from '../../tools/mining/mine.js';
 import { priorityFiles, records, resolver } from '../../tools/mining/names.js';
@@ -90,6 +90,89 @@ test('reads the first new record after a UTF-8 BOM', () => {
     const raw = Buffer.from('\uFEFFnew entry "Object_A"\r\nusing "Parent"\r\ndata "Damage" "4"\r\n');
 
     expect([...records(raw)]).toEqual([['Object_A', { Damage: '4' }, 'Parent']]);
+});
+
+test('rejects malformed UTF-8 in a stat record', () => {
+    const raw = Buffer.concat([Buffer.from('new entry "Object_A"\ndata "Name" "'), Buffer.from([0xC3]), Buffer.from('"\n')]);
+
+    expect(() => [...records(raw)]).toThrow(/UTF-8/iu);
+});
+
+const englishMember = 'Localization/English/english.xml';
+
+test('decodes uppercase hexadecimal XML character references', () => {
+    const pak = archive('English.pak', 0, {
+        [englishMember]: '<contentList><content contentuid="h"> &#xAB;Name&#xBB; </content></contentList>',
+    });
+
+    expect(resolver('fixture', [pak]).english.get('h')).toBe(' «Name» ');
+});
+
+test('keeps literal comment markers in CDATA and reads direct localization entries', () => {
+    const pak = archive('English.pak', 0, {
+        [englishMember]: '<contentList><content contentuid="h">A<!--real--><![CDATA[<!--literal-->]]><b>B</b>C</content>'
+            + '<group><content contentuid="nested">Excluded</content></group></contentList>',
+    });
+
+    expect([...resolver('fixture', [pak]).english]).toEqual([['h', 'A<!--literal-->BC']]);
+});
+
+test('rejects an unescaped ampersand in English localization XML', () => {
+    const pak = archive('English.pak', 0, {
+        [englishMember]: '<contentList><content contentuid="h">Salt & Pepper</content></contentList>',
+    });
+
+    expect(() => resolver('fixture', [pak])).toThrow(/English localization XML/iu);
+});
+
+const combatConstants = [
+    'VitalityStartingAmount', 'VitalityLinearGrowth', 'VitalityExponentialGrowth',
+    ...['First', 'Second', 'Third', 'Fourth'].flatMap((leap) => [`${leap}VitalityLeapLevel`, `${leap}VitalityLeapGrowth`]),
+    'VitalityToDamageRatio', 'VitalityToDamageRatioGrowth', 'AttributeBaseValue', 'DamageBoostFromAttribute',
+    'CombatAbilityDamageBonus', 'HighGroundBaseDamageBonus', 'SkillAbilityHighGroundBonusPerPoint',
+    'LowGroundBaseDamagePenalty', 'DualWieldingDamagePenalty', 'DamageToThrownWeightRatio', 'UnstableDamagePercentage',
+    'Shackles Of Pain Damage Modifier', 'CriticalBonusFromWits', 'SkillAbilityCritMultiplierPerPoint',
+    'CombatAbilityCritMultiplierBonus', 'TalentViolentMagicCriticalChancePercent', 'CombatAbilityCritBonus',
+    'SkillAbilitySummonsStatsPerPoint', 'SkillAbilityLifeStealPerPoint', 'ExpectedDamageBoostFromWeaponAbilityPerLevel',
+    'ExpectedDamageBoostFromAttributePerLevel', 'ExpectedDamageBoostFromSkillAbilityPerLevel', 'MonsterDamageBoostPerLevel',
+    ...['Fire', 'PoisonAndEarth', 'Air', 'Water', 'Physical'].map((school) => `SkillAbility${school}DamageBoostPerPoint`),
+];
+
+/**
+ * Build a damage rule input with one overridden constant or status value.
+ *
+ * @param {string} key - Combat constant to override.
+ * @param {string|undefined} value - Authored value, or undefined for an absent key.
+ * @param {string} [flesh] - Flesh Sacrifice damage bonus.
+ * @returns {Map} Winning fixture stat members.
+ */
+function combatFiles(key, value, flesh = '1') {
+    const constants = combatConstants.filter((name) => name !== key || value !== undefined)
+        .map((name) => `key "${name}","${name === key ? value : '1'}"`).join('\n');
+
+    return priorityFiles([archive('Shared.pak', 0, {
+        'Public/Shared/Stats/Generated/Data/Data.txt': constants,
+        'Public/Shared/Stats/Generated/DeltaModifier.txt': '',
+        'Public/Shared/Stats/Generated/Data/StatusData.txt':
+            `new entry "Stats_Flesh_Sacrifice"\ndata "DamageBoost" "${flesh}"\nnew entry "GUARDIAN_ANGEL"\ndata "DamagePercentage" "1"\n`,
+        'Public/Shared/Stats/Generated/Data/SkillData.txt': [
+            'new entry "Target_Flurry"\ndata "DescriptionRef" "Attack 1 times"',
+            'new entry "MultiStrike_BlinkStrike"\ndata "MaxAttacks" "1"',
+            'new entry "Projectile_Multishot"\ndata "AmountOfTargets" "1"',
+        ].join('\n'),
+    })]);
+}
+
+test.each([
+    ['AttributeBaseValue', undefined],
+    ['AttributeBaseValue', '1.5'],
+    ['VitalityLinearGrowth', '1.2.3'],
+])('rejects missing or invalid combat constant %s with value %s', (key, value) => {
+    expect(() => damageRules(combatFiles(key, value))).toThrow(key);
+});
+
+test('rejects an invalid required combat status integer', () => {
+    expect(() => damageRules(combatFiles('AttributeBaseValue', '1', ''))).toThrow('Stats_Flesh_Sacrifice.DamageBoost');
 });
 
 test('returns an unknown lookup ID as itself with no icon', () => {

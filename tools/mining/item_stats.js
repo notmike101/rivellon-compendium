@@ -29,6 +29,8 @@ const weaponAttributes = {
 };
 const signedInteger = /^-?\d+$/u;
 const unsignedInteger = /^\d+$/u;
+const combatInteger = /^[+-]?\d+$/u;
+const combatDecimal = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/u;
 
 /**
  * Check for an authored positive integer.
@@ -203,6 +205,26 @@ function weaponProfile(fields, entries) {
 }
 
 /**
+ * Validate a required combat number before it can reach the datasets.
+ *
+ * @param {string|undefined} raw - Authored numeric text.
+ * @param {string} key - Source field for diagnostics.
+ * @param {RegExp} [format] - Accepted numeric format.
+ * @returns {number} Finite number.
+ */
+function combatValue(raw, key, format = combatInteger) {
+    const number = Number(raw);
+
+    if (!format.test(raw) || !Number.isFinite(number)) {
+        const detail = raw === undefined ? 'missing' : JSON.stringify(raw);
+
+        throw new Error(`Invalid combat value for ${key}: ${detail}`);
+    }
+
+    return number;
+}
+
+/**
  * Extract the combat constants, statuses and roll profiles used by the damage model.
  *
  * @param {Map} files - Winning stats archives.
@@ -210,8 +232,17 @@ function weaponProfile(fields, entries) {
  */
 function damageRules(files) {
     const dataMember = 'Public/Shared/Stats/Generated/Data/Data.txt';
-    const values = Object.fromEntries([...decodeText(files.get(dataMember).read(dataMember))
-        .matchAll(/key "([^"]+)","(-?[\d.]+)"/gu)].map(([, key, value]) => [key, Number(value)]));
+    const constants = new Map([...decodeText(files.get(dataMember).read(dataMember))
+        .matchAll(/key "([^"]+)","([^"\r\n]*)"/gu)].map(([, key, value]) => [key, value]));
+
+    /**
+     * Read a required constant from the shared Data.txt file.
+     *
+     * @param {string} key - Constant name.
+     * @param {RegExp} [format] - Accepted numeric format.
+     * @returns {number} Combat constant.
+     */
+    const readConstant = (key, format = combatDecimal) => combatValue(constants.get(key), `${dataMember} / ${key}`, format);
     const entries = readStats(files);
     const statuses = Object.fromEntries(['Flesh_Sacrifice', 'Burning', 'Wet']
         .map((key) => [key, inherited(`Stats_${key}`, entries)]));
@@ -236,7 +267,7 @@ function damageRules(files) {
                         tier,
                         kind: params.WeaponType ?? null,
                         hands: params.Handedness ?? null,
-                        level: Number(params.MinLevel ?? '1'),
+                        level: combatValue(params.MinLevel?.trim() ?? '1', `${deltaMember} / ${key}.MinLevel`),
                         ...boost,
                     });
                 }
@@ -244,42 +275,44 @@ function damageRules(files) {
         }
     }
 
+    const onslaught = /Attack (\d+) times/u.exec(inherited('Target_Flurry', entries).DescriptionRef);
+
     return {
         weaponRolls,
         combatStatuses: {
-            flesh: Number(statuses.Flesh_Sacrifice.DamageBoost),
-            guardian: Number(inherited('GUARDIAN_ANGEL', entries).DamagePercentage),
+            flesh: combatValue(statuses.Flesh_Sacrifice.DamageBoost?.trim(), 'Stats_Flesh_Sacrifice.DamageBoost'),
+            guardian: combatValue(inherited('GUARDIAN_ANGEL', entries).DamagePercentage?.trim(), 'GUARDIAN_ANGEL.DamagePercentage'),
             target: Object.fromEntries(['Burning', 'Wet'].map((name) => [name, Object.fromEntries(elements
                 .filter((kind) => Object.hasOwn(statuses[name], `${kind}Resistance`))
-                .map((kind) => [kind, Number(statuses[name][`${kind}Resistance`])]))])),
+                .map((kind) => [kind, combatValue(statuses[name][`${kind}Resistance`].trim(), `Stats_${name}.${kind}Resistance`)]))])),
         },
-        onslaughtHits: Number(/Attack (\d+) times/u.exec(inherited('Target_Flurry', entries).DescriptionRef)[1]),
+        onslaughtHits: combatValue(onslaught?.[1], 'Target_Flurry.DescriptionRef attack count'),
         strikeCounts: {
-            MultiStrike_BlinkStrike: Number(inherited('MultiStrike_BlinkStrike', entries).MaxAttacks),
-            Projectile_Multishot: Number(inherited('Projectile_Multishot', entries).AmountOfTargets),
+            MultiStrike_BlinkStrike: combatValue(inherited('MultiStrike_BlinkStrike', entries).MaxAttacks?.trim(), 'MultiStrike_BlinkStrike.MaxAttacks'),
+            Projectile_Multishot: combatValue(inherited('Projectile_Multishot', entries).AmountOfTargets?.trim(), 'Projectile_Multishot.AmountOfTargets'),
         },
-        vitality: [values.VitalityStartingAmount, values.VitalityLinearGrowth, values.VitalityExponentialGrowth],
-        leaps: ['First', 'Second', 'Third', 'Fourth'].map((key) => [values[`${key}VitalityLeapLevel`], values[`${key}VitalityLeapGrowth`]]),
-        ratio: [values.VitalityToDamageRatio, values.VitalityToDamageRatioGrowth],
-        attributeBase: values.AttributeBaseValue,
-        attributeBoost: values.DamageBoostFromAttribute,
-        abilityBoost: values.CombatAbilityDamageBonus,
-        highGround: [values.HighGroundBaseDamageBonus, values.SkillAbilityHighGroundBonusPerPoint],
-        lowGround: values.LowGroundBaseDamagePenalty,
-        offhand: values.DualWieldingDamagePenalty,
-        throwWeight: values.DamageToThrownWeightRatio,
-        unstable: values.UnstableDamagePercentage,
-        shackles: values['Shackles Of Pain Damage Modifier'],
-        critical: [values.CriticalBonusFromWits, values.SkillAbilityCritMultiplierPerPoint, values.CombatAbilityCritMultiplierBonus,
-            values.TalentViolentMagicCriticalChancePercent, values.CombatAbilityCritBonus],
-        summonBoost: values.SkillAbilitySummonsStatsPerPoint,
-        lifeSteal: values.SkillAbilityLifeStealPerPoint,
-        weaponLevel: [values.ExpectedDamageBoostFromWeaponAbilityPerLevel, values.ExpectedDamageBoostFromAttributePerLevel,
-            values.ExpectedDamageBoostFromSkillAbilityPerLevel, values.MonsterDamageBoostPerLevel],
+        vitality: [readConstant('VitalityStartingAmount'), readConstant('VitalityLinearGrowth'), readConstant('VitalityExponentialGrowth')],
+        leaps: ['First', 'Second', 'Third', 'Fourth'].map((key) => [readConstant(`${key}VitalityLeapLevel`), readConstant(`${key}VitalityLeapGrowth`)]),
+        ratio: [readConstant('VitalityToDamageRatio'), readConstant('VitalityToDamageRatioGrowth')],
+        attributeBase: readConstant('AttributeBaseValue', signedInteger),
+        attributeBoost: readConstant('DamageBoostFromAttribute'),
+        abilityBoost: readConstant('CombatAbilityDamageBonus'),
+        highGround: [readConstant('HighGroundBaseDamageBonus'), readConstant('SkillAbilityHighGroundBonusPerPoint')],
+        lowGround: readConstant('LowGroundBaseDamagePenalty'),
+        offhand: readConstant('DualWieldingDamagePenalty'),
+        throwWeight: readConstant('DamageToThrownWeightRatio'),
+        unstable: readConstant('UnstableDamagePercentage'),
+        shackles: readConstant('Shackles Of Pain Damage Modifier'),
+        critical: [readConstant('CriticalBonusFromWits'), readConstant('SkillAbilityCritMultiplierPerPoint'), readConstant('CombatAbilityCritMultiplierBonus'),
+            readConstant('TalentViolentMagicCriticalChancePercent'), readConstant('CombatAbilityCritBonus')],
+        summonBoost: readConstant('SkillAbilitySummonsStatsPerPoint'),
+        lifeSteal: readConstant('SkillAbilityLifeStealPerPoint'),
+        weaponLevel: [readConstant('ExpectedDamageBoostFromWeaponAbilityPerLevel'), readConstant('ExpectedDamageBoostFromAttributePerLevel'),
+            readConstant('ExpectedDamageBoostFromSkillAbilityPerLevel'), readConstant('MonsterDamageBoostPerLevel')],
         elementBoost: Object.fromEntries([
             ['Fire', 'Fire'], ['Poison', 'PoisonAndEarth'], ['Earth', 'PoisonAndEarth'],
             ['Air', 'Air'], ['Water', 'Water'], ['Physical', 'Physical'],
-        ].map(([element, school]) => [element, values[`SkillAbility${school}DamageBoostPerPoint`]])),
+        ].map(([element, school]) => [element, readConstant(`SkillAbility${school}DamageBoostPerPoint`)])),
     };
 }
 
