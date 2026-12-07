@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run --project unit",
     "test:e2e": "vitest run --project browser",
-    "test:native": "node scripts/test-native.js"
+    "test:native": "node scripts/test-native.js",
+    "regenerate": "node tools/mining/regenerate.js"
   },
   "devDependencies": {
     "@alexaltea/unicorn-js": "2.1.4",
