@@ -15,11 +15,13 @@ Use Node.js 24 LTS and run commands from the repository root.
 
 ## Coding Style and Data
 
-Use ES modules, four-space JavaScript indentation, and single quotes. Use kebab-case for custom element tags and their module filenames. Reuse existing components and DOM helpers. Add JSDoc where ESLint requires it. For game data corrections, update the extractor and regenerate from a local game installation using the commands in `README.md`. Keep provenance in the generated source manifest.
+Use ES modules, four-space JavaScript indentation, and single quotes. Use kebab-case for custom element tags and their module filenames. Reuse existing components and DOM helpers. Add JSDoc where ESLint requires it. For game data corrections, update the extractor and run `npm run regenerate -- "<DOS2 install>"` with both editions installed. Keep provenance in the generated source manifest.
 
 ## Testing
 
-Install Python Playwright and Pillow, then run `py tests/check_app.py http://127.0.0.1:4173/` with the preview server running. It checks generated data and exercises the app in headless Microsoft Edge. Cover mobile and desktop interactions for shared UI changes. For combat arithmetic changes, run `py tests/check_native_damage.py INSTALL` with `pefile`, `unicorn`, and the installed game. See the README for details.
+- `npm test` runs the unit suite, including shipped catalog and artwork checks.
+- `npm run test:e2e` builds and serves the production app for headless browser checks. Install Microsoft Edge and cover mobile and desktop interactions for shared UI changes.
+- `npm run test:native -- "<DOS2 install>"` replays combat arithmetic on Windows using the x86 Unicorn.js WebAssembly backend from `npm ci`. It requires both supported executables. See the [README](README.md#project-layout-and-checks) for the executable paths and SHA-256 fingerprints.
 
 ## Commits and Pull Requests
 

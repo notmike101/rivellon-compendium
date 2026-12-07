@@ -35,7 +35,7 @@ Skill-linked items show the skill's localized description, fixed effects, abilit
 
 **Combat** searches mined attack definitions, including summon loadouts and the attacks added by infusions. The skill panel distinguishes direct-hit estimates from sourced coefficients, projectiles, surfaces, and recurring damage statuses. Summon and secondary damage coefficients describe the underlying game records, with final hit totals dependent on the active summon and target. Equipment pages save rune selections for the displayed edition and variant. Configured weapon runes are included in the damage-type components shown before character bonuses.
 
-**Check damage with known inputs** in Combat uses the native direct-skill roll sequence with an explicit integer damage source, effective multipliers, post-roll boost, and damage-type ability bonus. It stops before later combat bonuses and target defences. It applies to supported direct spells, armour-based skills, and direct summon moves with a defined spread. Weapon-based skills and recurring statuses use separate damage paths. Run `py tests/check_native_damage.py INSTALL` with `pefile`, `unicorn`, and Node installed to compare all discrete rolls in the fixtures with the installed executable instructions. The replay runs the extracted arithmetic in an emulator with supplied inputs, independently of the live DOS2 session.
+**Check damage with known inputs** in Combat uses the native direct-skill roll sequence with an explicit integer damage source, effective multipliers, post-roll boost, and damage-type ability bonus. It stops before later combat bonuses and target defences. It applies to supported direct spells, armour-based skills, and direct summon moves with a defined spread. Weapon-based skills and recurring statuses use separate damage paths. The native replay described below compares the discrete fixture rolls with the installed executable instructions in an emulator, independently of the live DOS2 session.
 
 **Check weapon or status damage** fills the endpoints automatically for catalog weapons, mined summon weapons, and supported recurring effects once an effective level is set. It defaults to the active character’s level or the profile’s weapon item level for catalog weapons. A summon or status can use a different effective level. The weapon level map calls different base curves for player weapons, monster weapons, and effects such as Burning, then applies the record’s spread, damage percentages, named boosts, and rounding. The Classic and Definitive Edition replay checks the level map and weapon initializer against every distinct mined damage profile across levels 1–35. Burning ticks use the integer midpoint of the resolved component with the source’s damage-type bonus. For catalog weapons, select observed base and elemental damage bonuses from the installed DeltaModifier and Weapon tables. The options model the selected damage rolls alongside fixed bonuses and runes. Item generation odds and rarity combinations remain outside the model.
 
@@ -70,22 +70,27 @@ Names come from the English localization, root templates, crafting previews, and
 
 ## Regenerate from a local installation
 
-The game data and artwork ship with the project. Regenerating them from an installed copy of the game requires Python with lz4 and Pillow. From this folder in PowerShell:
+The game data and artwork ship with the project. To regenerate them, run `npm ci` and pass the root of a local installation with both editions to the Node extractor.
 
 ```powershell
-$install = 'C:\Games\steam\steamapps\common\Divinity Original Sin 2'
-py -m pip install lz4 Pillow
-py tools/mining/extract_artwork.py $install
-py tools/mining/extract_book_art.py $install
-py tools/mining/mine.py $install
+npm run regenerate -- "<DOS2 install>"
 ```
+
+Regeneration stages and validates the data, artwork, and icon map before replacing the managed files. If backup cleanup fails, the command can report an error after publishing the new files. If `.regenerate-publish/` remains, inspect the outputs and retained backups before clearing that directory and retrying. A failed rollback also leaves backups there for recovery.
 
 ## Project layout and checks
 
 - `src/main.js` wires the catalog, filters, and views to the page. `src/catalog/` handles indexing, search, and acquisition data. `src/view/` handles the rendered entries, recipes, inspector, and scrollbar.
 - `public/data/` holds the generated JSON and source manifest. `public/assets/` holds extracted artwork and fonts.
-- `tools/mining/` contains the game extractors and their icon map. `tests/check_app.py` checks the catalog data and exercises the app in headless Microsoft Edge.
+- `tools/mining/` contains the game extractors and their icon map. `tests/` contains the unit, browser, and native replay checks.
 
-Run `npm run lint` to check the JavaScript with the published JavaScript and JSDoc configs and `--max-warnings 0`. For browser checks, install Python Playwright and Pillow, start `npm run preview`, then run `py tests/check_app.py http://127.0.0.1:4173/`. The check runs headlessly and never opens the game.
+After `npm ci`, run `npm run lint` to check the JavaScript with the published JavaScript and JSDoc configs and `--max-warnings 0`. Run `npm test` for the unit suite, including checks on the shipped catalog and artwork. With Microsoft Edge installed, run `npm run test:e2e` to build and serve the production site on loopback and exercise it in headless Edge.
+
+For native combat replay on Windows, run `npm run test:native -- "<DOS2 install>"`. The replay uses the x86 Unicorn.js WebAssembly backend (`@alexaltea/unicorn-js` 2.1.4) installed by `npm ci`. It reads both executables from disk and checks their SHA-256 before replay.
+
+| Edition | Executable relative to the install root | File version | SHA-256 |
+| --- | --- | --- | --- |
+| Classic | `Classic/EoCApp.exe` | `3.0.226.993` | `effbb37d738329372e7285d2388bccc051f363e75523e333e5f67d1fbb00dd2b` |
+| Definitive Edition | `DefEd/bin/EoCApp.exe` | `3.6.117.3735` | `1d14a07cb7f22eba64559789f826c9fc3a6c54c420fe6f1c8532316b5e33a33d` |
 
 Both configuration packages are installed from the public npm registry. Run `npm outdated @notmike101/eslint-config-js @notmike101/eslint-config-jsdoc` to check for published updates. Use `npm update @notmike101/eslint-config-js @notmike101/eslint-config-jsdoc` to install compatible releases, then rerun lint.
